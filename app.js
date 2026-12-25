@@ -32,6 +32,7 @@ const parts = c => { const [s = "", o = ""] = String(c || "").split(/[+\/]/); re
 const duty = c => parts(c).s === "N" ? parts(c).o : parts(c).s;
 const shift = c => D.shifts.find(s => s.code === parts(c).s);
 let view = "all";
+const VIEWS = {plan:"Shift plan", att:"Attendance report", all:"Everything combined"};
 const chip = c => `<span class="chip ${esc(parts(c).s)}">${esc(c || "–")}</span>`;
 
 function openMark(id, date) {
@@ -79,8 +80,8 @@ function render() {
       att: [["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]],
       all: [["Planned", k => dayCell(k,0)], ["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]]
     }[view];
-    h = `<div class="bar">${pick}<select id="mview" aria-label="View">${[["plan","Shift plan"],["att","Attendance report"],["all","Everything combined"]].map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div class="scroll"><table><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    h = `<div class="bar">${pick}<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button></div>
+    <div class="scroll"><table id="mtable"><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tbody>` + lines.map(([label, get], i) => `<tr>${i ? "" : `<th rowspan="${lines.length}">${esc(t.name)}</th>`}<td>${label}</td>` +
       days.map(d => { const v = get(d + "_" + t.id); return `<td>${v ? chip(v) : ""}</td>`; }).join("") + "</tr>").join("") + "</tbody>").join("") + "</table></div>";
   } else if (tab === "Report") {
@@ -105,6 +106,11 @@ function render() {
   }
   $("#view").innerHTML = h;
   if (tab === "Requests") bindRequests();
+  $("#mdl") && ($("#mdl").onclick = () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#mtable"), {raw:true}), VIEWS[view]);
+    XLSX.writeFile(wb, `${VIEWS[view].toLowerCase().replaceAll(" ","-")}-${month}.xlsx`);
+  });
   $("#mview") && ($("#mview").onchange = e => { view = e.target.value; render(); });
   $("#month") && ($("#month").onchange = e => e.target.value && load(e.target.value));
   $("#date") && ($("#date").onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith(month)) { day = v; render(); } else load(v.slice(0,7)).then(() => { day = v; render(); }); });
