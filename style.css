@@ -1,0 +1,18 @@
+:root{--ink:#172a32;--bg:#eef2f3;--card:#fff;--brand:#0f4c5c;--line:#d5dee1}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 Barlow,system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:80px}
+header{display:flex;gap:8px;align-items:center;background:var(--brand);color:#fff;padding:calc(12px + env(safe-area-inset-top)) 14px 12px}
+header b{margin-right:auto;font-size:1.3rem}main,#login{padding:12px;max-width:1100px;margin:auto}#login{max-width:360px}
+button,input,textarea,select{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+label{display:block;margin:10px 0}label input,label textarea{display:block;width:100%}.main{background:var(--brand);color:#fff;width:100%;margin:6px 0}
+[hidden]{display:none!important}#msg{margin:0;padding:0 14px;color:#a3261b;font-weight:500}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;border-radius:0;padding:14px 4px}nav .on{box-shadow:inset 0 3px var(--brand);font-weight:700}
+.row{display:flex;gap:10px;align-items:center;background:var(--card);border-bottom:1px solid var(--line);padding:10px}
+.row div{flex:1}.row small{display:block;color:#566970}.stats{display:flex;flex-wrap:wrap;gap:16px;margin:12px 0}.stats b{font-size:1.8rem;display:block}
+.chip{min-width:34px;text-align:center;padding:4px 6px;border-radius:4px;font-weight:700;background:#e3e8ea;color:#172a32}
+.A{background:#ffd978}.B{background:#8fd8cf}.C{background:#b9b6f2}.G{background:#b9e09a}
+.L{background:#f3c6d8}.ok{color:#1d6b3a;font-weight:700}
+.scroll{overflow:auto;max-height:70vh;background:var(--card)}table{border-collapse:collapse;white-space:nowrap}
+th,td{border:1px solid var(--line);padding:5px 7px;text-align:center}th:first-child{position:sticky;left:0;background:var(--card);text-align:left}
+dialog{border:0;border-radius:10px;width:min(420px,94vw)}dialog::backdrop{background:#000a}#close{width:100%}
+#opts label{display:flex;gap:8px;margin:6px 0}
