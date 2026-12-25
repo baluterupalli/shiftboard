@@ -68,7 +68,7 @@ function render() {
     <div class="stats"><span><b>${list.filter(p => p.a && !["Leave","SL","Off"].includes(p.a.status)).length}</b>attending</span>
     <span><b>${list.filter(p => ["Leave","SL"].includes(p.a?.status)).length}</b>on leave</span>
     <span><b>${pending.length}</b>not marked</span></div>` +
-    list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small></div>
+    list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small>${p.a?.by && p.a.by !== p.id ? `<small>Marked by ${esc(D.team.find(t => t.id === p.a.by)?.name || p.a.by)}</small>` : ""}</div>
     <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABCG]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) + (p.a.ot ? esc(", OT " + p.a.ot) : "") : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
     h = pick + `<p>For each person: planned shift on top, actual below it, then overtime.</p><div class="scroll"><table><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
@@ -87,10 +87,11 @@ function render() {
     h = requestsView();
   } else {
     h = pick + `<p>Type ${D.shifts.map(s => esc(s.code)).join(", ")} for each date, then save. A blank box follows the fixed rota, if there is one.</p>
+    <label class="check"><input type="checkbox" id="fix"> Fix this rota for all coming months</label>
+    <label>Rota repeats every how many days? (counted from the 1st of this month)<input type="number" id="cycle" min="1" max="${days.length}"></label>
     <div class="scroll"><table id="grid"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="2" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") +
-    `</table></div><label class="check"><input type="checkbox" id="fix"> Fix this rota for all coming months</label>
-    <label>Rota repeats every how many days? (counted from the 1st of this month)<input type="number" id="cycle" min="1" max="${days.length}"></label>
+    `</table></div>
     <button class="main" id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop the fixed rota</button>' : ""}`;
   }
   $("#view").innerHTML = h;
@@ -105,6 +106,7 @@ function render() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#rep")), "Summary");
     XLSX.writeFile(wb, `attendance-${month}.xlsx`);
   });
+  $("#grid") && setupGrid();
   $("#save") && ($("#save").onclick = () => savePlan(month, days));
   $("#stop") && ($("#stop").onclick = () => confirm("Stop the fixed rota from today?") && sendPlan(month, {items:[], stop:true}));
 }
@@ -140,7 +142,7 @@ $("#out").onclick = () => { localStorage.removeItem("sb"); location.reload(); };
 $("#refresh").onclick = () => load(day.slice(0,7) === D.today.slice(0,7) ? undefined : day.slice(0,7));
 $("#close").onclick = () => $("#dlg").close();
 $("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { tab = e.target.textContent; render(); } };
-$("#view").onclick = e => { const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || (id === D.me.id && day === D.today))) openMark(id, day); };
+$("#view").onclick = e => { const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || day === D.today)) openMark(id, day); };
 $("#mark").onsubmit = async e => {
   e.preventDefault(); const btn = e.submitter; btn.disabled = true;
   try { await api("mark", {target:target.id, date:target.date, status:$("[name=st]:checked").value, ot:$("[name=ot]:checked")?.value || "", note:$("#note").value});
@@ -165,3 +167,43 @@ new MutationObserver(() => {
   if (box.className !== "busy") toastTimer = setTimeout(() => box.textContent = "", box.className === "done" ? 2000 : 6000);
 }).observe($("#msg"), {childList:true});
 $("#msg").onclick = e => { if (e.target.className !== "busy") e.target.textContent = ""; };
+
+// Plan grid: arrows and Enter move, Shift or mouse drag selects, Delete clears
+function setupGrid() {
+  const g = $("#grid");
+  let anchor;
+  const pos = i => [i.closest("tr").rowIndex, i.closest("td").cellIndex];
+  const select = to => {
+    const [r1,c1] = pos(anchor), [r2,c2] = pos(to);
+    g.querySelectorAll("input").forEach(i => { const [r,c] = pos(i);
+      i.classList.toggle("sel", anchor !== to && r >= Math.min(r1,r2) && r <= Math.max(r1,r2) && c >= Math.min(c1,c2) && c <= Math.max(c1,c2)); });
+  };
+  g.onfocusin = e => e.target.select();
+  g.onmousedown = e => {
+    if (!e.target.matches("input")) return;
+    if (e.shiftKey && anchor) { e.preventDefault(); e.target.focus(); } else anchor = e.target;
+    select(e.target);
+  };
+  g.onmouseover = e => { if (e.buttons === 1 && anchor && e.target.matches("input")) { e.target.focus(); select(e.target); } };
+  g.onkeydown = e => {
+    const i = e.target, move = {ArrowUp:[-1,0], ArrowDown:[1,0], Enter:[1,0], ArrowLeft:[0,-1], ArrowRight:[0,1]}[e.key];
+    if (move) {
+      e.preventDefault();
+      const [r,c] = pos(i), next = g.rows[r+move[0]]?.cells[c+move[1]]?.querySelector("input");
+      if (!next || next.closest("td").hidden) return;
+      const extend = e.shiftKey && e.key !== "Enter";
+      if (!extend) anchor = next; else if (!g.querySelector(".sel")) anchor = i;
+      next.focus(); select(next);
+    } else if (e.key === "Delete" || e.key === "Backspace") {
+      const picked = g.querySelectorAll(".sel");
+      if (picked.length) { e.preventDefault(); picked.forEach(x => x.value = ""); }
+    }
+  };
+  // With "fix rota" ticked, show only the days in one cycle
+  $("#fix").onchange = $("#cycle").oninput = () => {
+    const n = $("#fix").checked ? +$("#cycle").value : 0;
+    [...g.rows].forEach(tr => [...tr.cells].forEach((c,i) => c.hidden = n > 0 && i > n));
+  };
+}
+$("#pinlink").onclick = () => { $("#me").open = false; tab = "Requests"; render(); $("#newpin").scrollIntoView(); };
+document.onclick = e => { if (!e.target.closest?.("#me")) $("#me").open = false; };
