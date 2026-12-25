@@ -6,7 +6,7 @@ try { auth = JSON.parse(localStorage.getItem("sb")); } catch {}
 
 async function api(action, extra = {}) {
   if (!API_URL) throw Error("Setup needed: add your web app URL in config.js");
-  $("#msg").textContent = "Loading…";
+  $("#msg").textContent = action === "data" ? "Loading…" : "Updating…";
   const r = await (await fetch(API_URL, {method:"POST", body:JSON.stringify({action, uid:auth.id, pin:auth.pin, ...extra})})).json();
   if (r.error) throw Error(r.error);
   $("#msg").textContent = "";
@@ -111,7 +111,7 @@ function render() {
 
 async function sendPlan(month, data) {
   try { await api("plan", data); await load(month); $("#msg").textContent = "Shift plan saved"; }
-  catch (e) { fail(e); alert(e.message); }
+  catch (e) { fail(e); }
 }
 
 function savePlan(month, days) {
@@ -144,11 +144,24 @@ $("#view").onclick = e => { const id = e.target.closest(".row")?.dataset.id; if 
 $("#mark").onsubmit = async e => {
   e.preventDefault(); const btn = e.submitter; btn.disabled = true;
   try { await api("mark", {target:target.id, date:target.date, status:$("[name=st]:checked").value, ot:$("[name=ot]:checked")?.value || "", note:$("#note").value});
-    $("#dlg").close(); tab = "Today"; await load(target.date.slice(0,7)); day = target.date; render(); }
-  catch (x) { alert(x.message); }
+    $("#dlg").close(); tab = "Today"; await load(target.date.slice(0,7)); day = target.date; render(); $("#msg").textContent = "Done"; }
+  catch (x) { fail(x); }
   btn.disabled = false;
 };
 // New day while the app stayed in the background: check again
 document.onvisibilitychange = () => { if (!document.hidden && D && tab !== "Plan" && !$("#dlg").open) load(); };
 "serviceWorker" in navigator && navigator.serviceWorker.register("sw.js");
 auth ? load() : $("#login").hidden = false;
+
+// Show messages as a popup: spinner while working, tick when done
+let toastTimer;
+new MutationObserver(() => {
+  const box = $("#msg"), text = box.textContent;
+  clearTimeout(toastTimer);
+  try { box.hidePopover(); } catch {}
+  if (!text) return;
+  box.className = text.endsWith("…") ? "busy" : /^Done|saved$/.test(text) ? "done" : "error";
+  try { box.showPopover(); } catch {}
+  if (box.className !== "busy") toastTimer = setTimeout(() => box.textContent = "", box.className === "done" ? 2000 : 6000);
+}).observe($("#msg"), {childList:true});
+$("#msg").onclick = e => { if (e.target.className !== "busy") e.target.textContent = ""; };

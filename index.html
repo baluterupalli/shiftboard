@@ -3,11 +3,11 @@
 <meta name="theme-color" content="#0f4c5c"><title>HGU Shift Board</title>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3"></head><body>
+<link rel="stylesheet" href="style.css?v=4"></head><body>
 <header><div class="top"><span id="me" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7z"/></svg><span id="name"></span></span>
 <button id="refresh" hidden>Refresh</button><button id="out" hidden>Log out</button></div>
 <div class="brand"><img id="logo" src="hpcl-logo.png" alt="HPCL"><b>HGU Shift Board</b></div></header>
-<p id="msg" role="status"></p>
+<p id="msg" role="status" popover="manual"></p>
 <form id="login" hidden><img src="icon-192.png" alt=""><h1>HGU Shift Board</h1><p>Log in with your employee number</p><label>Employee number<input id="uid" inputmode="numeric" required autocomplete="username"></label>
 <label>PIN<input id="pin" type="password" inputmode="numeric" required autocomplete="current-password"></label><button class="main">Log in</button></form>
 <main id="view"></main><nav id="nav" hidden></nav>
@@ -16,4 +16,4 @@
 <label>Details to add (optional)<textarea id="note" maxlength="200"></textarea></label>
 <button class="main">Submit attendance</button><button type="button" id="close">Close</button></form></dialog>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<script src="config.js"></script><script src="requests.js?v=3"></script><script src="app.js?v=3"></script></body></html>
+<script src="config.js"></script><script src="requests.js?v=4"></script><script src="app.js?v=4"></script></body></html>

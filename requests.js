@@ -19,7 +19,7 @@ async function send(action, data) {
     if (action === "pin") { auth.pin = data.newPin; localStorage.setItem("sb", JSON.stringify(auth)); }
     await load();
     $("#msg").textContent = "Done";
-  } catch (e) { fail(e); alert(e.message); }
+  } catch (e) { fail(e); }
 }
 
 function bindRequests() {

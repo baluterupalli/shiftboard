@@ -60,3 +60,11 @@ header{flex-direction:row;align-items:center}
 .top{order:2;flex-wrap:wrap;justify-content:flex-end;gap:6px}
 #me{width:100%;margin:0;justify-content:flex-end}
 .top button:first-of-type,#me:not([hidden])+button{margin-left:0}
+
+#msg{position:fixed;inset:0;margin:auto;width:fit-content;height:fit-content;max-width:85vw;z-index:50;border:0;border-radius:16px;padding:18px 26px;background:#fff;color:var(--ink);font-weight:700;text-align:center;box-shadow:0 12px 40px #0006}
+#msg:empty{display:none}
+#msg::before{display:block;width:40px;height:40px;margin:0 auto 10px;border-radius:50%;font-size:24px;line-height:40px;color:#fff}
+#msg.busy::before{content:"";border:4px solid var(--line);border-top-color:var(--brand);animation:spin .8s linear infinite}
+#msg.done::before{content:"✓";background:#1d6b3a}
+#msg.error::before{content:"!";background:#a3261b}
+@keyframes spin{to{transform:rotate(360deg)}}
