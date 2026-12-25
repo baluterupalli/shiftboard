@@ -12,7 +12,7 @@ function requestsView() {
     return `<div class="row item ${swap ? "swap" : "leave"}" style="animation-delay:${Math.min(i,10)*60}ms"><div><span class="tag">${swap ? "🔁 Shift swap" : "🌴 Leave"}</span>
     <b>${swap ? `${nameOf(r.from)} with ${nameOf(r.with)}` : nameOf(r.from)}</b><small>${esc(r.date)}${swap ? "" : " to " + esc(r.to)} ${esc(r.note)}</small><small class="status">${esc(r.status)}</small></div>
     ${mine(r) ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`; }).join("") || "<p>Nothing here yet.</p>") +
-  `<form id="newpin" class="card pin"><h3>🔑 Change my PIN</h3><label>New 6-digit PIN<input name="newPin" type="password" inputmode="numeric" pattern="\\d{6}" required></label><button class="main">Change PIN</button></form>`;
+  `<form id="newpin" class="card pin"><h3>🔑 Change my password</h3><label>New password (up to 8 characters)<input name="newPin" type="password" maxlength="8" autocomplete="new-password" required></label><button class="main">Change password</button></form>`;
 }
 
 async function send(action, data) {
