@@ -55,3 +55,8 @@ header{flex-direction:column;align-items:stretch}
 #me svg{width:28px;height:28px;padding:4px;border-radius:50%;background:#fff;fill:var(--brand)}
 #grid td{padding:1px}#grid input{width:38px;padding:5px 2px;text-align:center;text-transform:uppercase;font-weight:700}
 .check{display:flex;gap:8px;align-items:center}.check input{display:inline;width:auto}
+header{flex-direction:row;align-items:center}
+.brand{order:1;margin-right:auto}
+.top{order:2;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+#me{width:100%;margin:0;justify-content:flex-end}
+.top button:first-of-type,#me:not([hidden])+button{margin-left:0}
