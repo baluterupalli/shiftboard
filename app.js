@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const STATUS = {Present:"✓","On duty outside":"OD",Training:"T",Leave:"LV",Sick:"SL"};
+const STATUS = {A:"A",B:"B",C:"C",Off:"O",Leave:"LV",SL:"SL",Training:"T"};
 let auth, D, tab = "Today", day, target;
 try { auth = JSON.parse(localStorage.getItem("sb")); } catch {}
 
@@ -33,8 +33,9 @@ function openMark(id, date) {
   target = {id, date};
   const code = D.plan[date + "_" + id], s = shift(code), a = D.att[date + "_" + id];
   $("#who").textContent = `${D.team.find(t => t.id === id).name}, ${date}`;
+  $("#mark h3").textContent = date === D.today ? "Which shift today?" : "Which shift on this day?";
   $("#plan").textContent = s ? `Planned: ${s.name} ${s.start ? s.start + " to " + s.end : ""}` : "No shift planned";
-  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${a?.status === k ? "checked" : ""}>${k}</label>`).join("");
+  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : code === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
   $("#note").value = a?.note || "";
   $("#dlg").showModal();
 }
@@ -53,22 +54,22 @@ function render() {
     list.sort((a,b) => !!a.a - !!b.a);
     h = (!D.att[D.today+"_"+D.me.id] && shift(D.plan[D.today+"_"+D.me.id])?.start ? "<p>Reminder: your attendance for today is not marked yet. Tap your name to mark it.</p>" : "") +
     (waiting ? `<p>${waiting} request(s) waiting for you in Requests.</p>` : "") + `<input type="date" id="date" value="${day}">
-    <div class="stats"><span><b>${list.filter(p => p.a && !["Leave","Sick"].includes(p.a.status)).length}</b>attending</span>
-    <span><b>${list.filter(p => ["Leave","Sick"].includes(p.a?.status)).length}</b>on leave</span>
+    <div class="stats"><span><b>${list.filter(p => p.a && !["Leave","SL","Off"].includes(p.a.status)).length}</b>attending</span>
+    <span><b>${list.filter(p => ["Leave","SL"].includes(p.a?.status)).length}</b>on leave</span>
     <span><b>${pending.length}</b>not marked</span></div>` +
     list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small></div>
-    <span class="${p.a ? "ok" : ""}">${p.a ? esc(p.a.status) : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
+    <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABC]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
-    h = pick + `<p>Coloured box is the planned shift. Beside it is the actual: ✓ present, LV leave, SL sick, T training, OD outside duty.</p><div class="scroll"><table><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    h = pick + `<p>Coloured box is the planned shift. Beside it is the actual: A, B or C shift worked, O off, LV leave, SL sick leave, T training.</p><div class="scroll"><table><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => { const k = d + "_" + t.id, a = D.att[k];
-      return `<td>${chip(D.plan[k])} ${a ? STATUS[a.status] : ""}</td>`; }).join("") + "</tr>").join("") + "</table></div>";
+      return `<td>${chip(D.plan[k])} ${a ? esc(STATUS[a.status] || a.status) : ""}</td>`; }).join("") + "</tr>").join("") + "</table></div>";
   } else if (tab === "Report") {
-    h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>Sick</th></tr>` +
+    h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>SL</th></tr>` +
     D.team.map(t => { const n = [0,0,0,0];
       days.filter(d => d <= D.today).forEach(d => { const k = d + "_" + t.id, a = D.att[k], c = D.plan[k];
         if (shift(c)?.start) n[0]++;
         const st = a ? a.status : c === "L" ? "Leave" : "";
-        if (st) n[st === "Leave" ? 2 : st === "Sick" ? 3 : 1]++; });
+        if (st && st !== "Off") n[st === "Leave" ? 2 : st === "SL" ? 3 : 1]++; });
       return `<tr><th>${esc(t.name)}</th>${n.map(v => `<td>${v}</td>`).join("")}</tr>`; }).join("") + "</table></div>";
   } else if (tab === "Requests") {
     h = requestsView();
