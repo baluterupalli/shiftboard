@@ -20,7 +20,6 @@ dialog{border:0;border-radius:10px;width:min(420px,94vw)}dialog::backdrop{backgr
 header{background:linear-gradient(120deg,#0f4c5c,#1b7f8c);position:sticky;top:0;z-index:5;box-shadow:0 3px 12px #0f4c5c55}
 header button{background:#ffffff22;color:#fff;border-color:#ffffff55}
 body:has(#login:not([hidden])){background:linear-gradient(150deg,#092f3a,#0f4c5c,#2a9d8f,#0f4c5c);background-size:300% 300%;animation:flow 14s ease infinite;min-height:100vh}
-body:has(#login:not([hidden])) header{display:none}
 #login{margin:9vh auto;width:calc(100% - 32px);padding:28px;background:#fffffff2;border-radius:20px;box-shadow:0 20px 50px #0006;text-align:center;animation:rise .5s ease}
 #login img{width:80px;border-radius:18px;box-shadow:0 8px 20px #0f4c5c66}#login h1{margin:14px 0 0;color:var(--brand)}#login label{text-align:left}
 button{cursor:pointer;transition:transform .15s,box-shadow .15s}button:hover{transform:translateY(-1px);box-shadow:0 5px 14px #0f4c5c33}button:active{transform:scale(.96)}
@@ -39,3 +38,13 @@ dialog[open]{animation:rise .3s ease;box-shadow:0 20px 60px #0007}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
 @keyframes flow{50%{background-position:100% 100%}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#ot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#ot label{display:block;margin:0;position:relative;text-align:center}#ot input{position:absolute;opacity:0;width:100%;height:100%;margin:0}
+#ot span{display:block;padding:12px 4px;border:2px solid var(--line);border-radius:10px;font-weight:700;pointer-events:none;transition:.2s}
+#ot input:checked+span{background:var(--brand);border-color:var(--brand);color:#fff;transform:scale(1.05)}
+#ot input:focus-visible+span{outline:3px solid #2a9d8f}
+tbody+tbody{border-top:3px solid var(--brand)}
+header{position:sticky;top:0;z-index:20}
+header b{white-space:nowrap}
+#logo{height:42px;max-width:90px;object-fit:contain;background:#fff;border-radius:8px;padding:3px;flex:none}
+@media(max-width:430px){header{gap:6px;padding-left:10px;padding-right:10px}header b{font-size:1.02rem}header button{padding:6px 8px;font-size:.85rem}#logo{height:34px;max-width:64px}}

@@ -1,6 +1,6 @@
 // Backend: paste into Extensions > Apps Script of a new Google Sheet
-const T = {Team:["ID","Name","PIN","Role","Email"], Shifts:["Code","Name","Start","End"], Plan:["Date","ID","Code"], Attendance:["Date","ID","Status","Note","By"], Requests:["Key","Type","From","With","Date","To","Note","Status","FromCode","WithCode"]};
-const STATUS = ["Present","On duty outside","Training","Leave","Sick"];
+const T = {Team:["ID","Name","PIN","Role","Email"], Shifts:["Code","Name","Start","End"], Plan:["Date","ID","Code"], Attendance:["Date","ID","Status","Note","By","OT"], Requests:["Key","Type","From","With","Date","To","Note","Status","FromCode","WithCode"]};
+const STATUS = ["A","B","C","G","Off","Leave","SL","Training"];
 const sh = n => SpreadsheetApp.getActive().getSheetByName(n);
 const rows = n => sh(n).getDataRange().getDisplayValues().slice(1).filter(r => r[0]);
 const fmt = (d,f) => Utilities.formatDate(d, Session.getScriptTimeZone(), f);
@@ -42,7 +42,7 @@ function handle(q) {
   const uid = String(q.uid || "").toUpperCase(), tries = +cache.get("f"+uid) || 0;
   if (tries >= 5) throw Error("Too many wrong PINs. Try again in 15 minutes.");
   const team = rows("Team");
-  const me = team.find(r => r[0].toUpperCase() === uid && r[2] === String(q.pin));
+  const me = team.find(r => r[0].toUpperCase() === uid && r[2] !== "" && r[2] === String(q.pin));
   if (!me) { cache.put("f"+uid, String(tries+1), 900); throw Error("Wrong ID or PIN. Log out and try again."); }
   const admin = me[3].toLowerCase() === "admin", shifts = rows("Shifts"), plan = rows("Plan");
 
@@ -55,7 +55,7 @@ function handle(q) {
     const month = q.month || today.slice(0,7), pl = {}, att = {};
     plan.filter(r => r[0].startsWith(month)).forEach(r => pl[r[0]+"_"+r[1]] = r[2]);
     rows("Attendance").filter(r => r[0].startsWith(month) || r[0] === today)
-      .forEach(r => att[r[0]+"_"+r[1]] = {status:r[2], note:r[3]});
+      .forEach(r => att[r[0]+"_"+r[1]] = {status:r[2], note:r[3], ot:r[5] || ""});
     const requests = rows("Requests").filter(r => admin || r[2] === me[0] || r[3] === me[0]).slice(-60).reverse()
       .map(r => ({key:r[0], type:r[1], from:r[2], with:r[3], date:r[4], to:r[5], note:r[6], status:r[7]}));
     return {requests, me:{id:me[0], name:me[1], admin}, today, plan:pl, att,
@@ -66,7 +66,10 @@ function handle(q) {
     if (!admin && (tid !== me[0] || q.date !== today)) throw Error("You can only mark your own attendance for today.");
     if (!team.some(r => r[0] === tid) || !STATUS.includes(q.status) || !/^\d{4}-\d\d-\d\d$/.test(date) || date > today) throw Error("Invalid entry");
     const all = rows("Attendance"), i = all.findIndex(r => r[0] === date && r[1] === tid), old = all[i];
-    put("Attendance", old ? i+2 : sh("Attendance").getLastRow()+1, [[date, tid, q.status, String(q.note || "").slice(0,200), me[0]]]);
+    const ot = String(q.ot || "");
+    if (ot && (!["A","B","C"].includes(ot) || ot === q.status || ["Leave","SL"].includes(q.status))) throw Error("Choose a different shift for overtime.");
+    put("Attendance", 1, [T.Attendance]);
+    put("Attendance", old ? i+2 : sh("Attendance").getLastRow()+1, [[date, tid, q.status, String(q.note || "").slice(0,200), me[0], ot]]);
     return {ok:true};
   }
   const admins = team.filter(r => r[3].toLowerCase() === "admin").map(r => r[0]);
@@ -82,7 +85,7 @@ function handle(q) {
       if (other === me[0] || !a || !b || a === b) throw Error("Both of you need different planned shifts on that date.");
     }
     put("Requests", sh("Requests").getLastRow()+1, [[Utilities.getUuid(), swap ? "swap" : "leave", me[0], other, q.date, to, String(q.note || "").slice(0,200), swap ? "Waiting for colleague" : "Waiting for admin", a, b]]);
-    mail(team, swap ? [other] : admins, "A request from " + me[1] + " is waiting for you in Shift Board.");
+    mail(team, swap ? [other] : admins, "A request from " + me[1] + " is waiting for you in HGU Shift Board.");
     return {ok:true};
   }
   if (q.action === "respond") {
@@ -92,7 +95,7 @@ function handle(q) {
     if (q.answer === "cancel" && r[2] === me[0] && r[7].startsWith("Waiting")) r[7] = "Cancelled";
     else if (!colleague && !boss) throw Error("This request is not waiting for you.");
     else if (q.answer !== "yes") r[7] = "Rejected";
-    else if (colleague) { r[7] = "Waiting for admin"; mail(team, admins, "A shift swap is waiting for approval in Shift Board."); }
+    else if (colleague) { r[7] = "Waiting for admin"; mail(team, admins, "A shift swap is waiting for approval in HGU Shift Board."); }
     else {
       const map = {};
       plan.forEach(x => map[x[0]+"_"+x[1]] = x);
@@ -130,7 +133,7 @@ function handle(q) {
 
 function mail(team, ids, text) {
   team.filter(r => ids.includes(r[0]) && r[4]).forEach(r => {
-    try { MailApp.sendEmail(r[4], "Shift Board reminder", text); } catch (e) { console.log(e.message); }
+    try { MailApp.sendEmail(r[4], "HGU Shift Board reminder", text); } catch (e) { console.log(e.message); }
   });
 }
 
@@ -140,5 +143,5 @@ function remind() {
   const starting = rows("Shifts").filter(s => s[2].slice(0,2) === hour).map(s => s[0]);
   const done = rows("Attendance").filter(r => r[0] === today).map(r => r[1]);
   const ids = rows("Plan").filter(r => r[0] === today && starting.includes(r[2]) && !done.includes(r[1])).map(r => r[1]);
-  mail(rows("Team"), ids, "Hello, a reminder to mark your attendance in Shift Board.");
+  mail(rows("Team"), ids, "Hello, a reminder to mark your attendance in HGU Shift Board.");
 }

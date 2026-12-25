@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const STATUS = {A:"A",B:"B",C:"C",Off:"O",Leave:"LV",SL:"SL",Training:"T"};
+const STATUS = {A:"A",B:"B",C:"C",G:"G",Off:"O",Leave:"LV",SL:"SL",Training:"T"};
 let auth, D, tab = "Today", day, target;
 try { auth = JSON.parse(localStorage.getItem("sb")); } catch {}
 
@@ -26,6 +26,7 @@ async function load(month) {
     if (!D) $("#login").hidden = false;
   }
 }
+const dayCell = (k, i) => { const x = D.att[k]; return i === 0 ? D.plan[k] || "" : i === 1 ? (x ? STATUS[x.status] || x.status : "") : x?.ot || ""; };
 const shift = c => D.shifts.find(s => s.code === c);
 const chip = c => `<span class="chip ${esc(c)}">${esc(c || "–")}</span>`;
 
@@ -36,6 +37,15 @@ function openMark(id, date) {
   $("#mark h3").textContent = date === D.today ? "Which shift today?" : "Which shift on this day?";
   $("#plan").textContent = s ? `Planned: ${s.name} ${s.start ? s.start + " to " + s.end : ""}` : "No shift planned";
   $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : code === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
+  const otList = () => {
+    const sel = $("[name=st]:checked")?.value, keep = $("[name=ot]:checked")?.value ?? a?.ot ?? "";
+    const list = ["", ...(["Leave","SL"].includes(sel) ? [] : ["A","B","C"].filter(x => x !== sel))];
+    $("#ot").innerHTML = list.map(x => `<label><input type="radio" name="ot" value="${x}" ${x === (list.includes(keep) ? keep : "") ? "checked" : ""}><span>${x || "No"}</span></label>`).join("");
+  };
+  $("#otq").textContent = date === D.today ? "Doing overtime today?" : "Overtime on this day?";
+  $("#ot").innerHTML = "";
+  $("#opts").onchange = otList;
+  otList();
   $("#note").value = a?.note || "";
   $("#dlg").showModal();
 }
@@ -58,18 +68,19 @@ function render() {
     <span><b>${list.filter(p => ["Leave","SL"].includes(p.a?.status)).length}</b>on leave</span>
     <span><b>${pending.length}</b>not marked</span></div>` +
     list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small></div>
-    <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABC]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
+    <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABCG]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) + (p.a.ot ? esc(", OT " + p.a.ot) : "") : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
-    h = pick + `<p>Coloured box is the planned shift. Beside it is the actual: A, B or C shift worked, O off, LV leave, SL sick leave, T training.</p><div class="scroll"><table><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
-    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => { const k = d + "_" + t.id, a = D.att[k];
-      return `<td>${chip(D.plan[k])} ${a ? esc(STATUS[a.status] || a.status) : ""}</td>`; }).join("") + "</tr>").join("") + "</table></div>";
+    h = pick + `<p>For each person: planned shift on top, actual below it, then overtime.</p><div class="scroll"><table><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    D.team.map(t => `<tbody>` + ["Planned","Actual","OT"].map((label,i) => `<tr>${i ? "" : `<th rowspan="3">${esc(t.name)}</th>`}<td>${label}</td>` +
+      days.map(d => `<td>${dayCell(d + "_" + t.id, i) ? chip(dayCell(d + "_" + t.id, i)) : ""}</td>`).join("") + "</tr>").join("") + "</tbody>").join("") + "</table></div>";
   } else if (tab === "Report") {
-    h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>SL</th></tr>` +
-    D.team.map(t => { const n = [0,0,0,0];
+    h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>SL</th><th>Overtime</th></tr>` +
+    D.team.map(t => { const n = [0,0,0,0,0];
       days.filter(d => d <= D.today).forEach(d => { const k = d + "_" + t.id, a = D.att[k], c = D.plan[k];
         if (shift(c)?.start) n[0]++;
         const st = a ? a.status : c === "L" ? "Leave" : "";
         if (st && st !== "Off") n[st === "Leave" ? 2 : st === "SL" ? 3 : 1]++; });
+      n[4] = days.filter(d => D.att[d + "_" + t.id]?.ot).length;
       return `<tr><th>${esc(t.name)}</th>${n.map(v => `<td>${v}</td>`).join("")}</tr>`; }).join("") + "</table></div>";
   } else if (tab === "Requests") {
     h = requestsView();
@@ -81,7 +92,14 @@ function render() {
   if (tab === "Requests") bindRequests();
   $("#month") && ($("#month").onchange = e => e.target.value && load(e.target.value));
   $("#date") && ($("#date").onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith(month)) { day = v; render(); } else load(v.slice(0,7)).then(() => { day = v; render(); }); });
-  $("#export") && ($("#export").onclick = () => XLSX.writeFile(XLSX.utils.table_to_book($("#rep")), `attendance-${month}.xlsx`));
+  $("#export") && ($("#export").onclick = () => {
+    const rows = [["ID","Name","",...days.map(d => +d.slice(8))]];
+    D.team.forEach(t => ["Planned","Actual","OT"].forEach((label,i) => rows.push([t.id, t.name, label, ...days.map(d => dayCell(d + "_" + t.id, i))])));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Day wise");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#rep")), "Summary");
+    XLSX.writeFile(wb, `attendance-${month}.xlsx`);
+  });
   $("#tpl") && ($("#tpl").onclick = () => {
     const rows = [["ID","Name",...days], ...D.team.map(t => [t.id,t.name,...days.map(d => D.plan[d+"_"+t.id] || "")])];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Plan");
@@ -120,7 +138,7 @@ $("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { tab = e.target.t
 $("#view").onclick = e => { const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || (id === D.me.id && day === D.today))) openMark(id, day); };
 $("#mark").onsubmit = async e => {
   e.preventDefault(); const btn = e.submitter; btn.disabled = true;
-  try { await api("mark", {target:target.id, date:target.date, status:$("[name=st]:checked").value, note:$("#note").value});
+  try { await api("mark", {target:target.id, date:target.date, status:$("[name=st]:checked").value, ot:$("[name=ot]:checked")?.value || "", note:$("#note").value});
     $("#dlg").close(); tab = "Today"; await load(target.date.slice(0,7)); day = target.date; render(); }
   catch (x) { alert(x.message); }
   btn.disabled = false;
