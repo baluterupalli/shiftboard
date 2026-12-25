@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const STATUS = {A:"A",B:"B",C:"C",G:"G",Off:"O",Leave:"LV",SL:"SL",Training:"T"};
+const STATUS = {A:"A",B:"B",C:"C",G:"G",Off:"N",Leave:"LV",SL:"SL",Training:"T"};
 let auth, D, tab = "Today", day, target;
 try { auth = JSON.parse(localStorage.getItem("sb")); } catch {}
 
@@ -19,6 +19,7 @@ async function load(month) {
     D = await api("data", {month});
     day = month && !D.today.startsWith(month) ? month + "-01" : D.today;
     $("#login").hidden = true; $("#nav").hidden = $("#out").hidden = $("#refresh").hidden = false;
+    $("#me").hidden = false; $("#name").textContent = D.me.name;
     render();
     if (!month && !D.att[D.today + "_" + D.me.id] && D.plan[D.today + "_" + D.me.id] !== "L") openMark(D.me.id, D.today);
   } catch (e) {
@@ -36,7 +37,7 @@ function openMark(id, date) {
   $("#who").textContent = `${D.team.find(t => t.id === id).name}, ${date}`;
   $("#mark h3").textContent = date === D.today ? "Which shift today?" : "Which shift on this day?";
   $("#plan").textContent = s ? `Planned: ${s.name} ${s.start ? s.start + " to " + s.end : ""}` : "No shift planned";
-  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : code === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
+  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : ({N:"Off",L:"Leave"}[code] || code) === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
   const otList = () => {
     const sel = $("[name=st]:checked")?.value, keep = $("[name=ot]:checked")?.value ?? a?.ot ?? "";
     const list = ["", ...(["Leave","SL"].includes(sel) ? [] : ["A","B","C"].filter(x => x !== sel))];
@@ -51,7 +52,7 @@ function openMark(id, date) {
 }
 
 function render() {
-  const tabs = ["Today","Month","Report"].concat("Requests", D.me.admin ? "Upload" : []);
+  const tabs = ["Today","Month","Report"].concat("Requests", D.me.admin ? "Plan" : []);
   $("#nav").innerHTML = tabs.map(t => `<button class="${t === tab ? "on" : ""}">${t}</button>`).join("");
   const month = day.slice(0,7), [y,m] = month.split("-");
   const days = Array.from({length:new Date(y,m,0).getDate()}, (_,i) => `${month}-${String(i+1).padStart(2,"0")}`);
@@ -85,8 +86,12 @@ function render() {
   } else if (tab === "Requests") {
     h = requestsView();
   } else {
-    h = pick + `<p>1. Download the template for this month. 2. Fill shift codes (${D.shifts.map(s => esc(s.code)).join(", ")}). 3. Upload it. Blank cells keep the existing plan.</p>
-    <button id="tpl">Download template</button><label>Shift plan (.xlsx)<input type="file" id="file" accept=".xlsx,.xls"></label>`;
+    h = pick + `<p>Type ${D.shifts.map(s => esc(s.code)).join(", ")} for each date, then save. A blank box follows the fixed rota, if there is one.</p>
+    <div class="scroll"><table id="grid"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="2" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") +
+    `</table></div><label class="check"><input type="checkbox" id="fix"> Fix this rota for all coming months</label>
+    <label>Rota repeats every how many days? (counted from the 1st of this month)<input type="number" id="cycle" min="1" max="${days.length}"></label>
+    <button class="main" id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop the fixed rota</button>' : ""}`;
   }
   $("#view").innerHTML = h;
   if (tab === "Requests") bindRequests();
@@ -100,33 +105,33 @@ function render() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#rep")), "Summary");
     XLSX.writeFile(wb, `attendance-${month}.xlsx`);
   });
-  $("#tpl") && ($("#tpl").onclick = () => {
-    const rows = [["ID","Name",...days], ...D.team.map(t => [t.id,t.name,...days.map(d => D.plan[d+"_"+t.id] || "")])];
-    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Plan");
-    XLSX.writeFile(wb, `shift-plan-${month}.xlsx`);
-  });
-  $("#file") && ($("#file").onchange = upload);
+  $("#save") && ($("#save").onclick = () => savePlan(month, days));
+  $("#stop") && ($("#stop").onclick = () => confirm("Stop the fixed rota from today?") && sendPlan(month, {items:[], stop:true}));
 }
 
-async function upload(e) {
-  try {
-    const wb = XLSX.read(await e.target.files[0].arrayBuffer());
-    const [head, ...rows] = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:""});
-    const dates = head.map((v,i) => {
-      if (i < 2) return "";
-      if (typeof v === "number") { const d = XLSX.SSF.parse_date_code(v); return [d.y,d.m,d.d].map(n => String(n).padStart(2,"0")).join("-"); }
-      if (!/^\d{4}-\d\d-\d\d$/.test(v)) throw Error(`Column ${i+1} heading must be a date (YYYY-MM-DD)`);
-      return v;
-    });
-    const items = [];
-    rows.forEach(r => dates.forEach((d,i) => { const c = String(r[i] ?? "").trim().toUpperCase(); if (d && r[0] && c) items.push([d, String(r[0]).trim().toUpperCase(), c]); }));
-    if (!items.length) throw Error("No shift codes found in the file");
-    if (!confirm(`Upload ${items.length} shift entries?`)) return;
-    await api("plan", {items});
-    await load(dates[2].slice(0,7));
-    $("#msg").textContent = "Shift plan uploaded";
-  } catch (x) { fail(x); }
-  e.target.value = "";
+async function sendPlan(month, data) {
+  try { await api("plan", data); await load(month); $("#msg").textContent = "Shift plan saved"; }
+  catch (e) { fail(e); alert(e.message); }
+}
+
+function savePlan(month, days) {
+  const val = k => document.querySelector(`[data-k="${CSS.escape(k)}"]`).value.trim().toUpperCase();
+  const codes = D.shifts.map(s => s.code), items = [];
+  for (const box of document.querySelectorAll("[data-k]")) {
+    const k = box.dataset.k, c = box.value.trim().toUpperCase();
+    if (c && !codes.includes(c)) { box.focus(); return alert(`"${c}" is not a shift code`); }
+    if (c !== (D.plan[k] || "")) items.push([k.slice(0,10), k.slice(11), c]);
+  }
+  const data = {items};
+  if ($("#fix").checked) {
+    const n = +$("#cycle").value;
+    if (!Number.isInteger(n) || n < 1 || n > days.length) return alert("Enter how many days the rota takes to repeat");
+    const cycle = {};
+    D.team.forEach(t => { const list = days.slice(0,n).map(d => val(d+"_"+t.id)); if (list.some(Boolean)) cycle[t.id] = list; });
+    if (!confirm(`Repeat days 1 to ${n} from now on? This replaces later plan entries, but keeps leave.`)) return;
+    data.rota = {anchor: month + "-01", cycle};
+  } else if (!items.length) return alert("Nothing has changed");
+  sendPlan(month, data);
 }
 
 $("#login").onsubmit = e => { e.preventDefault(); auth = {id:$("#uid").value.trim().toUpperCase(), pin:$("#pin").value.trim()};
@@ -144,6 +149,6 @@ $("#mark").onsubmit = async e => {
   btn.disabled = false;
 };
 // New day while the app stayed in the background: check again
-document.onvisibilitychange = () => { if (!document.hidden && D && !$("#dlg").open) load(); };
+document.onvisibilitychange = () => { if (!document.hidden && D && tab !== "Plan" && !$("#dlg").open) load(); };
 "serviceWorker" in navigator && navigator.serviceWorker.register("sw.js");
 auth ? load() : $("#login").hidden = false;
