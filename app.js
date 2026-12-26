@@ -31,8 +31,11 @@ const dayCell = (k, i) => { const x = D.att[k]; return i === 0 ? D.plan[k] || ""
 const parts = c => { const [s = "", o = ""] = String(c || "").split(/[+\/]/); return {s, o}; };
 const duty = c => parts(c).s === "N" ? parts(c).o : parts(c).s;
 const shift = c => D.shifts.find(s => s.code === parts(c).s);
-let view = "all";
-const VIEWS = {plan:"Shift plan", att:"Attendance report", all:"Everything combined"};
+let view = "plan";
+// Accept "a + b", "A/B" or "N+A" and store them the standard way
+const norm = v => v.replace(/\s/g,"").toUpperCase().replace(/^N\+/,"N/").replace(/^([ABCG])\//,"$1+");
+const actText = k => { const a = dayCell(k,1), o = dayCell(k,2); return o ? a + (a === "N" ? "/" : "+") + o : a; };
+const VIEWS = {plan:"Shift plan", att:"Attendance report"};
 const chip = c => `<span class="chip ${esc(parts(c).s)}">${esc(c || "–")}</span>`;
 
 function openMark(id, date) {
@@ -76,10 +79,10 @@ function render() {
     <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABCG]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) + (p.a.ot ? esc(", OT " + p.a.ot) : "") : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
     const cell = k => {
-      if (edit) { const v = field === "plan" ? D.plan[k] || "" : dayCell(k, field === "act" ? 1 : 2);
-        return `<input data-k="${esc(k)}" data-old="${esc(v)}" value="${esc(v)}" maxlength="3" aria-label="${esc(k)}" ${field !== "plan" && k.slice(0,10) > D.today ? "disabled" : ""}>`; }
-      const p = D.plan[k], act = [dayCell(k,1), dayCell(k,2)].filter(Boolean).join("+");
-      return (view !== "att" && p ? chip(p) : "") + (view !== "plan" && act ? (view === "att" ? chip(act) : " " + esc(act)) : "");
+      if (edit) { const v = field === "plan" ? D.plan[k] || "" : field === "act" ? actText(k) : dayCell(k,2);
+        return `<input data-k="${esc(k)}" data-old="${esc(v)}" value="${esc(v)}" maxlength="5" aria-label="${esc(k)}" ${field !== "plan" && k.slice(0,10) > D.today ? "disabled" : ""}>`; }
+      const v = view === "plan" ? D.plan[k] : actText(k);
+      return v ? chip(v) : "";
     };
     const tools = edit ? `<select id="field" aria-label="What to edit">${[["plan","Edit plan"],["act","Edit actual"],["ot","Edit OT"]].map(([v,l]) => `<option value="${v}" ${v === field ? "selected" : ""}>${l}</option>`).join("")}</select><button id="msave">Save</button><button id="cancel">Cancel</button>`
       : `<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button>${D.me.admin ? '<button id="edit">Edit Plan/Attendance</button>' : ""}`;
@@ -103,7 +106,7 @@ function render() {
   } else {
     h = `<div class="bar">${pick}<label class="check"><input type="checkbox" id="fix">Fix rota</label><input type="number" id="cycle" min="1" max="${days.length}" placeholder="Days" aria-label="Rota repeats every how many days, from the 1st"><button id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop rota</button>' : ""}</div>
     ${minForm()}<table id="grid" class="fit"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
-    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="3" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") + sumRows(days, "", sumBlank) +
+    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="5" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") + sumRows(days, "", sumBlank) +
     `</table>`;
   }
   $("#view").innerHTML = h;
@@ -111,8 +114,7 @@ function render() {
   $("#mdl") && ($("#mdl").onclick = () => {
     const lines = {
       plan: [["Shift", k => parts(D.plan[k]).s], ["OT", k => parts(D.plan[k]).o]],
-      att: [["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]],
-      all: [["Planned", k => dayCell(k,0)], ["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]]
+      att: [["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]]
     }[view];
     const rows = [["Name","",...days.map(d => +d.slice(8))]];
     D.team.forEach(t => lines.forEach(([label,get]) => rows.push([t.name, label, ...days.map(d => get(d + "_" + t.id))])));
@@ -157,7 +159,7 @@ function savePlan(month, days) {
   const val = k => document.querySelector(`[data-k="${CSS.escape(k)}"]`).value.trim().toUpperCase();
   const codes = D.shifts.map(s => s.code), items = [];
   for (const box of document.querySelectorAll("[data-k]")) {
-    const k = box.dataset.k, c = box.value.trim().toUpperCase();
+    const k = box.dataset.k, c = norm(box.value);
     if (c && !codes.includes(c) && !(/^([ABCG]\+[ABC]|N\/[ABC])$/.test(c) && parts(c).s !== parts(c).o)) { box.focus(); return alert(`"${c}" is not a shift code`); }
     if (c !== (D.plan[k] || "")) items.push([k.slice(0,10), k.slice(11), c]);
   }
@@ -166,7 +168,7 @@ function savePlan(month, days) {
     const n = +$("#cycle").value;
     if (!Number.isInteger(n) || n < 1 || n > days.length) return alert("Enter how many days the rota takes to repeat");
     const cycle = {};
-    D.team.forEach(t => { const list = days.slice(0,n).map(d => val(d+"_"+t.id)); if (list.some(Boolean)) cycle[t.id] = list; });
+    D.team.forEach(t => { const list = days.slice(0,n).map(d => norm(val(d+"_"+t.id))); if (list.some(Boolean)) cycle[t.id] = list; });
     if (!confirm(`Repeat days 1 to ${n} from now on? This replaces later plan entries, but keeps leave.`)) return;
     data.rota = {anchor: month + "-01", cycle};
   } else if (!items.length) return alert("Nothing has changed");
@@ -293,7 +295,7 @@ $("#me").ontoggle = () => {
 
 // Every person and the counts fit the screen height; days scroll sideways
 let pageKey, lastLeft = 0;
-const perPage = () => innerWidth >= 600 ? 15 : tab === "Month" && view === "all" ? 5 : 7;
+const perPage = () => innerWidth >= 600 ? 15 : 7;
 const countFor = (s, d) => D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length;
 function fit() {
   const t = document.querySelector("table.fit");
@@ -336,15 +338,17 @@ async function saveMonth(month, boxes) {
   const toStatus = v => Object.keys(STATUS).find(s => STATUS[s] === v) || "";
   const items = [];
   for (const b of boxes) {
-    const k = b.dataset.k, d = k.slice(0,10), id = k.slice(11), c = b.value.trim().toUpperCase();
-    const ok = !c || (field === "ot" ? ["A","B","C"].includes(c) : field === "act" ? toStatus(c) :
-      D.shifts.some(s => s.code === c) || (/^([ABCG]\+[ABC]|N\/[ABC])$/.test(c) && parts(c).s !== parts(c).o));
+    const k = b.dataset.k, d = k.slice(0,10), id = k.slice(11), c = norm(b.value);
+    const [main, extra] = c.split(/[+\/]/), goodOt = ["A","B","C"].includes(extra) && extra !== main;
+    const ok = !c || (field === "ot" ? ["A","B","C"].includes(c)
+      : field === "act" ? toStatus(main) && (extra === undefined || (goodOt && !["LV","SL"].includes(main)))
+      : D.shifts.some(s => s.code === c) || (/^([ABCG]\+[ABC]|N\/[ABC])$/.test(c) && goodOt));
     if (!ok) { b.focus(); return alert(`"${c}" is not a valid code here`); }
     if (field === "plan") { items.push([d, id, c]); continue; }
-    const status = field === "act" ? toStatus(c) : D.att[k]?.status || "";
-    if (field === "ot" && c && !status) { b.focus(); return alert("Enter the actual shift before overtime"); }
-    const keep = status && !["Leave","SL"].includes(status) && D.att[k]?.ot !== status ? D.att[k]?.ot || "" : "";
-    items.push([d, id, status, field === "ot" ? c : keep]);
+    if (field === "act") { items.push([d, id, toStatus(main), extra || ""]); continue; }
+    const status = D.att[k]?.status || "";
+    if (c && !status) { b.focus(); return alert("Enter the actual shift before overtime"); }
+    items.push([d, id, status, c]);
   }
   try {
     await api(field === "plan" ? "plan" : "att", {items});
