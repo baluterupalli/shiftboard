@@ -99,3 +99,9 @@ summary{flex-direction:row;gap:8px;font-size:.95rem}#name{max-width:140px}@media
 nav .dot::after{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#d1342b;margin-left:4px;animation:blink 1.2s infinite}
 #grid input{width:46px}
 @keyframes pop{from{opacity:0;transform:scale(.7)}}@keyframes slide{from{opacity:0;transform:translateX(24px)}}@keyframes blink{50%{opacity:.3}}
+@media(max-width:600px){nav button{font-size:.72rem}}
+
+#me[open] .menu,.menu button{animation:none}
+td.low{background:#d1342b;color:#fff;font-weight:700}tfoot td,tfoot th{border-top:2px solid var(--brand);font-weight:700}
+.cover{background:#fff;border-left:6px solid var(--c);border-radius:12px;padding:10px;margin:10px 0;animation:rise .4s both}
+.cover input{width:46px;min-height:36px!important;padding:4px 2px;text-align:center;text-transform:uppercase}

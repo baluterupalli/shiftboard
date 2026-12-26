@@ -56,8 +56,8 @@ function openMark(id, date) {
 }
 
 function render() {
-  const tabs = ["Today","Month","Report"].concat("Requests", D.me.admin ? "Plan" : []);
-  $("#nav").innerHTML = tabs.map(t => `<button class="${t === tab ? "on" : ""} ${t === "Requests" && D.requests.some(mine) ? "dot" : ""}">${t}</button>`).join("");
+  const tabs = ["Today","Month","Report"].concat("Requests", "Approvals", D.me.admin ? "Plan" : []);
+  $("#nav").innerHTML = tabs.map(t => `<button class="${t === tab ? "on" : ""} ${t === "Approvals" && D.requests.some(mine) ? "dot" : ""}">${t}</button>`).join("");
   const month = day.slice(0,7), [y,m] = month.split("-");
   const days = Array.from({length:new Date(y,m,0).getDate()}, (_,i) => `${month}-${String(i+1).padStart(2,"0")}`);
   const pick = `<input type="month" id="month" value="${month}">`;
@@ -68,7 +68,7 @@ function render() {
     const waiting = D.requests.filter(mine).length;
     list.sort((a,b) => !!a.a - !!b.a);
     h = (!D.att[D.today+"_"+D.me.id] && shift(duty(D.plan[D.today+"_"+D.me.id]))?.start ? "<p>Reminder: your attendance for today is not marked yet. Tap your name to mark it.</p>" : "") +
-    (waiting ? `<p>${waiting} request(s) waiting for you in Requests.</p>` : "") + `<input type="date" id="date" value="${day}">
+    (waiting ? `<p>${waiting} request(s) waiting for you in Approvals.</p>` : "") + `<input type="date" id="date" value="${day}">
     <div class="stats"><span><b>${list.filter(p => p.a && !["Leave","SL","Off"].includes(p.a.status)).length}</b>attending</span>
     <span><b>${list.filter(p => ["Leave","SL"].includes(p.a?.status)).length}</b>on leave</span>
     <span><b>${pending.length}</b>not marked</span></div>` +
@@ -83,7 +83,8 @@ function render() {
     h = `<div class="bar">${pick}<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button></div>
     <div class="scroll"><table id="mtable"><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tbody>` + lines.map(([label, get], i) => `<tr>${i ? "" : `<th rowspan="${lines.length}">${esc(t.name)}</th>`}<td>${label}</td>` +
-      days.map(d => { const v = get(d + "_" + t.id); return `<td>${v ? chip(v) : ""}</td>`; }).join("") + "</tr>").join("") + "</tbody>").join("") + "</table></div>";
+      days.map(d => { const v = get(d + "_" + t.id); return `<td>${v ? chip(v) : ""}</td>`; }).join("") + "</tr>").join("") + "</tbody>").join("") + sumRows(days, "<td></td>", (s,d) => view === "att" && d > D.today ? "<td></td>" :
+      sumCell(s, D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length)) + "</table></div>";
   } else if (tab === "Report") {
     h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>SL</th><th>Overtime</th></tr>` +
     D.team.map(t => { const n = [0,0,0,0,0];
@@ -95,17 +96,19 @@ function render() {
       return `<tr><th>${esc(t.name)}</th>${n.map(v => `<td>${v}</td>`).join("")}</tr>`; }).join("") + "</table></div>";
   } else if (tab === "Requests") {
     h = requestsView();
+  } else if (tab === "Approvals") {
+    h = approvalsView();
   } else {
     h = pick + `<p>Type ${D.shifts.map(s => esc(s.code)).join(", ")} for each date (planned OT as A+B, B+C, N/A, N/B or N/C), or paste from Excel, then save. A blank box follows the fixed rota, if there is one.</p>
     <label class="check"><input type="checkbox" id="fix"> Fix this rota for all coming months</label>
     <label>Rota repeats every how many days? (counted from the 1st of this month)<input type="number" id="cycle" min="1" max="${days.length}"></label>
     <div class="scroll"><table id="grid"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
-    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="3" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") +
+    D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="3" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") + sumRows(days, "", sumBlank) +
     `</table></div>
     <button class="main" id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop the fixed rota</button>' : ""}`;
   }
   $("#view").innerHTML = h;
-  if (tab === "Requests") bindRequests();
+  if (tab === "Requests" || tab === "Approvals") bindRequests();
   $("#mdl") && ($("#mdl").onclick = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#mtable"), {raw:true}), VIEWS[view]);
@@ -167,7 +170,7 @@ $("#mark").onsubmit = async e => {
   btn.disabled = false;
 };
 // New day while the app stayed in the background: check again
-document.onvisibilitychange = () => { if (!document.hidden && D && !["Plan","Requests"].includes(tab) && !$("#dlg").open) load(undefined, true); };
+document.onvisibilitychange = () => { if (!document.hidden && D && !["Plan","Requests"].includes(tab) && !(tab === "Approvals" && D.me.admin) && !$("#dlg").open) load(undefined, true); };
 "serviceWorker" in navigator && navigator.serviceWorker.register("sw.js");
 auth ? load() : $("#login").hidden = false;
 
@@ -188,6 +191,8 @@ $("#msg").onclick = e => { if (e.target.className !== "busy") e.target.textConte
 function setupGrid() {
   const g = $("#grid");
   let anchor;
+  recount(g);
+  g.oninput = g.onkeyup = () => recount(g);
   const pos = i => [i.closest("tr").rowIndex, i.closest("td").cellIndex];
   const select = to => {
     const [r1,c1] = pos(anchor), [r2,c2] = pos(to);
@@ -216,6 +221,7 @@ function setupGrid() {
     }
   };
   g.onpaste = e => {
+    setTimeout(() => recount(g));
     const picked = [...g.querySelectorAll(".sel")], start = picked[0] || e.target;
     if (!start.matches("input")) return;
     e.preventDefault();
@@ -243,3 +249,22 @@ function setupGrid() {
 }
 $("#pinlink").onclick = () => { $("#me").open = false; tab = "Requests"; render(); $("#newpin").scrollIntoView(); };
 document.onclick = e => { if (!e.target.closest?.("#me")) $("#me").open = false; };
+
+// A, B and C counts under a table; morning below 3 is red
+const sumCell = (s, n) => `<td class="${s === "A" && n < 3 ? "low" : ""}">${n}</td>`;
+const inShift = (c, s) => String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
+const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
+function recount(table) {
+  table.querySelectorAll("[data-sum]").forEach(td => {
+    const [s,d] = td.dataset.sum.split("|");
+    const n = [...table.querySelectorAll(`input[data-k^="${d}_"]`)].filter(i => inShift(i.value, s)).length;
+    td.textContent = n;
+    td.classList.toggle("low", s === "A" && n < 3);
+  });
+}
+const sumBlank = (s, d) => `<td data-sum="${s}|${d}"></td>`;
+$("#me").ontoggle = () => {
+  if (!$("#me").open || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  $(".menu").animate([{opacity:0, transform:"scale(.7)"}, {opacity:1, transform:"none"}], {duration:250, easing:"cubic-bezier(.2,1.4,.4,1)"});
+  document.querySelectorAll(".menu button").forEach((b,i) => b.animate([{opacity:0, transform:"translateX(24px)"}, {opacity:1, transform:"none"}], {duration:300, delay:i*80, fill:"backwards"}));
+};
