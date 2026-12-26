@@ -136,7 +136,8 @@ function render() {
   });
   $("#grid") && setupGrid();
   if ($("#minsave")) $("#minsave").onclick = async () => {
-    const mins = [...document.querySelectorAll("select.min")].map(x => x.value);
+    const mins = [...document.querySelectorAll("input.min")].map(x => x.value);
+    if (mins.includes("")) return alert("Enter a number for each shift");
     try {
       await api("plan", {items:[], mins});
       D.mins = {ALL: mins};
@@ -274,7 +275,7 @@ document.onclick = e => { if (!e.target.closest?.("#me")) $("#me").open = false;
 const MIN = {A:3, B:2, C:2};
 // Admin's minimum for that day, else the default above
 const minOf = s => { const v = D.mins?.ALL?.["ABC".indexOf(s)]; return v ? +v : MIN[s]; };
-const minForm = () => `<table class="mins"><tr><th>Minimum count</th><th>Morning A</th><th>Evening B</th><th>Night C</th><td rowspan="2"><button id="minsave">Save minimum</button></td></tr><tr><th>Whole plan</th>${["A","B","C"].map(s => `<td><select class="min" aria-label="${s} minimum">${Array.from({length:31}, (_,n) => `<option ${n === minOf(s) ? "selected" : ""}>${n}</option>`).join("")}</select></td>`).join("")}</tr></table>`;
+const minForm = () => `<table class="mins"><tr><th>Minimum count</th><th>Morning A</th><th>Evening B</th><th>Night C</th><td rowspan="2"><button id="minsave">Save minimum</button></td></tr><tr><th>Whole plan</th>${["A","B","C"].map(s => `<td><input class="min" inputmode="numeric" maxlength="2" value="${minOf(s)}" aria-label="${s} minimum" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>`).join("")}</tr></table>`;
 const sumCell = (s, n, d) => `<td class="${n < minOf(s) ? "low" : ""}">${n}</td>`;
 const inShift = (c, s) => String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
 const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
