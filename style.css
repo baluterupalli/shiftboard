@@ -117,3 +117,4 @@ table.fit .chip{display:inline-block;min-width:0;padding:0 3px;line-height:inher
 #grid.fit td{padding:0}#grid.fit input{display:block;padding:0;width:100%;height:calc(var(--h) - 2px);min-height:0!important;border:0;border-radius:0;font-size:var(--f)}
 @media(max-width:600px){table.fit{--n:76px}}
 .mins{margin:0 0 4px;background:var(--card);font-size:.8rem}.mins th,.mins td{padding:2px 6px;border:1px solid var(--line)}.mins th:first-child{position:static}.mins :is(select,button){min-height:30px!important;padding:2px 8px}
+.hscroll{overflow-x:auto;max-width:100%}table.fit th:first-child{position:sticky;left:0;z-index:2;background:var(--card)}

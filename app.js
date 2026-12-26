@@ -83,7 +83,7 @@ function render() {
     };
     const tools = edit ? `<select id="field" aria-label="What to edit">${[["plan","Edit plan"],["act","Edit actual"],["ot","Edit OT"]].map(([v,l]) => `<option value="${v}" ${v === field ? "selected" : ""}>${l}</option>`).join("")}</select><button id="msave">Save</button><button id="cancel">Cancel</button>`
       : `<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button>${D.me.admin ? '<button id="edit">Edit Plan/Attendance</button>' : ""}`;
-    h = `<div class="bar">${PAGER}${pick}${tools}</div>
+    h = `<div class="bar">${pick}${tools}</div>
     <table id="${edit ? "grid" : "mtable"}" class="fit"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tr><th title="${esc(t.name)}">${esc(t.name)}</th>${days.map(d => `<td>${cell(d + "_" + t.id)}</td>`).join("")}</tr>`).join("") +
     sumRows(days, "", edit && field === "plan" ? sumBlank : (s,d) => view === "att" && d > D.today ? "<td></td>" : sumCell(s, countFor(s,d), d)) + "</table>";
@@ -101,7 +101,7 @@ function render() {
   } else if (tab === "Approvals") {
     h = approvalsView();
   } else {
-    h = `<div class="bar">${PAGER}${pick}<label class="check"><input type="checkbox" id="fix">Fix rota</label><input type="number" id="cycle" min="1" max="${days.length}" placeholder="Days" aria-label="Rota repeats every how many days, from the 1st"><button id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop rota</button>' : ""}</div>
+    h = `<div class="bar">${pick}<label class="check"><input type="checkbox" id="fix">Fix rota</label><input type="number" id="cycle" min="1" max="${days.length}" placeholder="Days" aria-label="Rota repeats every how many days, from the 1st"><button id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop rota</button>' : ""}</div>
     ${minForm()}<table id="grid" class="fit"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="3" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") + sumRows(days, "", sumBlank) +
     `</table>`;
@@ -180,8 +180,6 @@ $("#refresh").onclick = () => load(day.slice(0,7) === D.today.slice(0,7) ? undef
 $("#close").onclick = () => $("#dlg").close();
 $("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { edit = false; tab = e.target.textContent; render(); } };
 $("#view").onclick = e => {
-  const page = e.target.closest("[data-page]");
-  if (page) { first += page.dataset.page * perPage(); return fit(); }
   const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || day === D.today)) openMark(id, day); };
 $("#mark").onsubmit = async e => {
   e.preventDefault(); const btn = e.submitter; btn.disabled = true;
@@ -234,7 +232,7 @@ function setupGrid() {
       const [r,c] = pos(i), next = g.rows[r+move[0]]?.cells[c+move[1]]?.querySelector("input");
       if (!next) return;
       const td = next.closest("td");
-      if (td.hidden) { first = Math.floor((td.cellIndex-1) / perPage()) * perPage(); fit(); if (td.hidden) return; }
+      if (td.hidden) return;
       const extend = e.shiftKey && e.key !== "Enter";
       if (!extend) anchor = next; else if (!g.querySelector(".sel")) anchor = i;
       next.focus(); select(next);
@@ -293,25 +291,32 @@ $("#me").ontoggle = () => {
   document.querySelectorAll(".menu button").forEach((b,i) => b.animate([{opacity:0, transform:"translateX(24px)"}, {opacity:1, transform:"none"}], {duration:300, delay:i*80, fill:"backwards"}));
 };
 
-// Fit every person and the counts on one screen, a few days at a time
-const PAGER = '<button data-page="-1" aria-label="Earlier days">‹</button><b id="range"></b><button data-page="1" aria-label="Later days">›</button>';
-let first = 0, pageKey;
+// Every person and the counts fit the screen height; days scroll sideways
+let pageKey, lastLeft = 0;
 const perPage = () => innerWidth >= 600 ? 15 : tab === "Month" && view === "all" ? 5 : 7;
 const countFor = (s, d) => D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length;
 function fit() {
   const t = document.querySelector("table.fit");
   document.body?.classList.toggle("fit", !!t);
   if (!t?.rows?.length) return;
-  const per = perPage(), days = t.rows[0].cells.length - 1, month = day.slice(0,7);
-  if (pageKey !== tab + month) { pageKey = tab + month; first = D.today.startsWith(month) ? Math.floor((+D.today.slice(8) - 1) / per) * per : 0; }
+  let box = t.parentElement;
+  if (!box.classList.contains("hscroll")) {
+    box = document.createElement("div"); box.className = "hscroll";
+    t.replaceWith(box); box.append(t);
+  }
+  const days = t.rows[0].cells.length - 1, month = day.slice(0,7);
   const limit = (tab === "Plan" && $("#fix").checked && +$("#cycle").value) || days;
-  first = Math.max(0, Math.min(first, Math.floor((limit - 1) / per) * per));
-  [...t.rows].forEach(tr => [...tr.cells].forEach((c,i) => { if (i) c.hidden = i <= first || i > first + per || i > limit; }));
-  $("#range").textContent = `${first + 1}–${Math.min(first + per, limit)}`;
-  const room = innerHeight - t.getBoundingClientRect().top - scrollY - $("#nav").offsetHeight - 4;
+  [...t.rows].forEach(tr => [...tr.cells].forEach((c,i) => c.hidden = i > limit));
+  const name = innerWidth >= 600 ? 150 : 76, col = Math.max(34, (box.clientWidth - name) / perPage());
+  t.style.width = name + col * Math.min(days, limit) + "px";
+  box.style.scrollPaddingLeft = name + "px";
+  const room = innerHeight - t.getBoundingClientRect().top - scrollY - $("#nav").offsetHeight - 20;
   const h = Math.max(12, Math.min(30, Math.floor(room / t.rows.length)));
   t.style.setProperty("--h", h + "px");
   t.style.setProperty("--f", Math.min(14, h * .68) + "px");
+  if (pageKey !== tab + month) { pageKey = tab + month; lastLeft = D.today.startsWith(month) ? (+D.today.slice(8) - 1) * col : 0; }
+  box.scrollLeft = lastLeft;
+  box.onscroll = () => lastLeft = box.scrollLeft;
 }
 onresize = () => D && fit();
 
