@@ -75,16 +75,18 @@ function render() {
     list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small>${p.a?.by && p.a.by !== p.id ? `<small>Marked by ${esc(D.team.find(t => t.id === p.a.by)?.name || p.a.by)}</small>` : ""}</div>
     <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABCG]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) + (p.a.ot ? esc(", OT " + p.a.ot) : "") : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
-    const lines = {
-      plan: [["Shift", k => parts(D.plan[k]).s], ["OT", k => parts(D.plan[k]).o]],
-      att: [["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]],
-      all: [["Planned", k => dayCell(k,0)], ["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]]
-    }[view];
-    h = `<div class="bar">${pick}<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button></div>
-    <div class="scroll"><table id="mtable"><tr><th>Name</th><td></td>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
-    D.team.map(t => `<tbody>` + lines.map(([label, get], i) => `<tr>${i ? "" : `<th rowspan="${lines.length}">${esc(t.name)}</th>`}<td>${label}</td>` +
-      days.map(d => { const v = get(d + "_" + t.id); return `<td>${v ? chip(v) : ""}</td>`; }).join("") + "</tr>").join("") + "</tbody>").join("") + sumRows(days, "<td></td>", (s,d) => view === "att" && d > D.today ? "<td></td>" :
-      sumCell(s, D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length)) + "</table></div>";
+    const cell = k => {
+      if (edit) { const v = field === "plan" ? D.plan[k] || "" : dayCell(k, field === "act" ? 1 : 2);
+        return `<input data-k="${esc(k)}" data-old="${esc(v)}" value="${esc(v)}" maxlength="3" aria-label="${esc(k)}" ${field !== "plan" && k.slice(0,10) > D.today ? "disabled" : ""}>`; }
+      const p = D.plan[k], act = [dayCell(k,1), dayCell(k,2)].filter(Boolean).join("+");
+      return (view !== "att" && p ? chip(p) : "") + (view !== "plan" && act ? (view === "att" ? chip(act) : " " + esc(act)) : "");
+    };
+    const tools = edit ? `<select id="field" aria-label="What to edit">${[["plan","Edit plan"],["act","Edit actual"],["ot","Edit OT"]].map(([v,l]) => `<option value="${v}" ${v === field ? "selected" : ""}>${l}</option>`).join("")}</select><button id="msave">Save</button><button id="cancel">Cancel</button>`
+      : `<select id="mview" aria-label="View">${Object.entries(VIEWS).map(([v,l]) => `<option value="${v}" ${v === view ? "selected" : ""}>${l}</option>`).join("")}</select><button id="mdl">Download ${VIEWS[view]} (Excel)</button>${D.me.admin ? '<button id="edit">Edit Plan/Attendance</button>' : ""}`;
+    h = `<div class="bar">${PAGER}${pick}${tools}</div>
+    <table id="${edit ? "grid" : "mtable"}" class="fit"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    D.team.map(t => `<tr><th title="${esc(t.name)}">${esc(t.name)}</th>${days.map(d => `<td>${cell(d + "_" + t.id)}</td>`).join("")}</tr>`).join("") +
+    sumRows(days, "", edit && field === "plan" ? sumBlank : (s,d) => view === "att" && d > D.today ? "<td></td>" : sumCell(s, countFor(s,d), d)) + "</table>";
   } else if (tab === "Report") {
     h = pick + ` <button id="export">Download Excel</button><div class="scroll"><table id="rep"><tr><th>Name</th><th>Planned</th><th>Attended</th><th>Leave</th><th>SL</th><th>Overtime</th></tr>` +
     D.team.map(t => { const n = [0,0,0,0,0];
@@ -99,23 +101,28 @@ function render() {
   } else if (tab === "Approvals") {
     h = approvalsView();
   } else {
-    h = pick + `<p>Type ${D.shifts.map(s => esc(s.code)).join(", ")} for each date (planned OT as A+B, B+C, N/A, N/B or N/C), or paste from Excel, then save. A blank box follows the fixed rota, if there is one.</p>
-    <label class="check"><input type="checkbox" id="fix"> Fix this rota for all coming months</label>
-    <label>Rota repeats every how many days? (counted from the 1st of this month)<input type="number" id="cycle" min="1" max="${days.length}"></label>
-    <div class="scroll"><table id="grid"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
+    h = `<div class="bar">${PAGER}${pick}<label class="check"><input type="checkbox" id="fix">Fix rota</label><input type="number" id="cycle" min="1" max="${days.length}" placeholder="Days" aria-label="Rota repeats every how many days, from the 1st"><button id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop rota</button>' : ""}</div>
+    ${minForm()}<table id="grid" class="fit"><tr><th>Name</th>${days.map(d => `<th>${+d.slice(8)}</th>`).join("")}</tr>` +
     D.team.map(t => `<tr><th>${esc(t.name)}</th>` + days.map(d => `<td><input data-k="${esc(d+"_"+t.id)}" maxlength="3" value="${esc(D.plan[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("") + "</tr>").join("") + sumRows(days, "", sumBlank) +
-    `</table></div>
-    <button class="main" id="save">Save plan</button>${D.fixed ? '<button id="stop">Stop the fixed rota</button>' : ""}`;
+    `</table>`;
   }
   $("#view").innerHTML = h;
   if (tab === "Requests" || tab === "Approvals") bindRequests();
   $("#mdl") && ($("#mdl").onclick = () => {
+    const lines = {
+      plan: [["Shift", k => parts(D.plan[k]).s], ["OT", k => parts(D.plan[k]).o]],
+      att: [["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]],
+      all: [["Planned", k => dayCell(k,0)], ["Actual", k => dayCell(k,1)], ["OT", k => dayCell(k,2)]]
+    }[view];
+    const rows = [["Name","",...days.map(d => +d.slice(8))]];
+    D.team.forEach(t => lines.forEach(([label,get]) => rows.push([t.name, label, ...days.map(d => get(d + "_" + t.id))])));
+    ["A","B","C"].forEach(s => rows.push([s + " count", "", ...days.map(d => view === "att" && d > D.today ? "" : countFor(s,d))]));
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($("#mtable"), {raw:true}), VIEWS[view]);
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), VIEWS[view]);
     XLSX.writeFile(wb, `${VIEWS[view].toLowerCase().replaceAll(" ","-")}-${month}.xlsx`);
   });
   $("#mview") && ($("#mview").onchange = e => { view = e.target.value; render(); });
-  $("#month") && ($("#month").onchange = e => e.target.value && load(e.target.value));
+  $("#month") && ($("#month").onchange = e => e.target.value && (edit = false, load(e.target.value)));
   $("#date") && ($("#date").onchange = e => { const v = e.target.value; if (!v) return; if (v.startsWith(month)) { day = v; render(); } else load(v.slice(0,7)).then(() => { day = v; render(); }); });
   $("#export") && ($("#export").onclick = () => {
     const rows = [["ID","Name","",...days.map(d => +d.slice(8))]];
@@ -126,8 +133,19 @@ function render() {
     XLSX.writeFile(wb, `attendance-${month}.xlsx`);
   });
   $("#grid") && setupGrid();
+  if ($("#minsave")) $("#minsave").onclick = async () => {
+    const mins = [...document.querySelectorAll("select.min")].map(x => x.value);
+    try {
+      await api("plan", {items:[], mins});
+      D.mins = {ALL: mins};
+      recount($("#grid")); // keeps any unsaved plan typing
+      $("#msg").textContent = "Done";
+    } catch (e) { fail(e); }
+  };
+  bindEdit(month);
   $("#save") && ($("#save").onclick = () => savePlan(month, days));
   $("#stop") && ($("#stop").onclick = () => confirm("Stop the fixed rota from today?") && sendPlan(month, {items:[], stop:true}));
+  fit();
 }
 
 async function sendPlan(month, data) {
@@ -160,8 +178,11 @@ $("#login").onsubmit = e => { e.preventDefault(); auth = {id:$("#uid").value.tri
 $("#out").onclick = () => { localStorage.removeItem("sb"); location.reload(); };
 $("#refresh").onclick = () => load(day.slice(0,7) === D.today.slice(0,7) ? undefined : day.slice(0,7));
 $("#close").onclick = () => $("#dlg").close();
-$("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { tab = e.target.textContent; render(); } };
-$("#view").onclick = e => { const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || day === D.today)) openMark(id, day); };
+$("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { edit = false; tab = e.target.textContent; render(); } };
+$("#view").onclick = e => {
+  const page = e.target.closest("[data-page]");
+  if (page) { first += page.dataset.page * perPage(); return fit(); }
+  const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || day === D.today)) openMark(id, day); };
 $("#mark").onsubmit = async e => {
   e.preventDefault(); const btn = e.submitter; btn.disabled = true;
   try { await api("mark", {target:target.id, date:target.date, status:$("[name=st]:checked").value, ot:$("[name=ot]:checked")?.value || "", note:$("#note").value});
@@ -170,7 +191,7 @@ $("#mark").onsubmit = async e => {
   btn.disabled = false;
 };
 // New day while the app stayed in the background: check again
-document.onvisibilitychange = () => { if (!document.hidden && D && !["Plan","Requests"].includes(tab) && !(tab === "Approvals" && D.me.admin) && !$("#dlg").open) load(undefined, true); };
+document.onvisibilitychange = () => { if (!document.hidden && D && !edit && !["Plan","Requests"].includes(tab) && !(tab === "Approvals" && D.me.admin) && !$("#dlg").open) load(undefined, true); };
 "serviceWorker" in navigator && navigator.serviceWorker.register("sw.js");
 auth ? load() : $("#login").hidden = false;
 
@@ -211,7 +232,9 @@ function setupGrid() {
     if (move) {
       e.preventDefault();
       const [r,c] = pos(i), next = g.rows[r+move[0]]?.cells[c+move[1]]?.querySelector("input");
-      if (!next || next.closest("td").hidden) return;
+      if (!next) return;
+      const td = next.closest("td");
+      if (td.hidden) { first = Math.floor((td.cellIndex-1) / perPage()) * perPage(); fit(); if (td.hidden) return; }
       const extend = e.shiftKey && e.key !== "Enter";
       if (!extend) anchor = next; else if (!g.querySelector(".sel")) anchor = i;
       next.focus(); select(next);
@@ -231,7 +254,7 @@ function setupGrid() {
     const [r,c] = pos(start);
     data.forEach((line,i) => line.forEach((v,j) => {
       const cell = g.rows[r+i]?.cells[c+j], box = cell?.querySelector("input");
-      if (box && !cell.hidden) box.value = v;
+      if (box) box.value = v;
     }));
   };
   g.oncopy = e => {
@@ -242,16 +265,17 @@ function setupGrid() {
     e.preventDefault();
   };
   // With "fix rota" ticked, show only the days in one cycle
-  $("#fix").onchange = $("#cycle").oninput = () => {
-    const n = $("#fix").checked ? +$("#cycle").value : 0;
-    [...g.rows].forEach(tr => [...tr.cells].forEach((c,i) => c.hidden = n > 0 && i > n));
-  };
+  if ($("#fix")) $("#fix").onchange = $("#cycle").oninput = () => fit();
 }
 $("#pinlink").onclick = () => { $("#me").open = false; tab = "Requests"; render(); $("#newpin").scrollIntoView(); };
 document.onclick = e => { if (!e.target.closest?.("#me")) $("#me").open = false; };
 
 // A, B and C counts under a table; morning below 3 is red
-const sumCell = (s, n) => `<td class="${s === "A" && n < 3 ? "low" : ""}">${n}</td>`;
+const MIN = {A:3, B:2, C:2};
+// Admin's minimum for that day, else the default above
+const minOf = s => { const v = D.mins?.ALL?.["ABC".indexOf(s)]; return v ? +v : MIN[s]; };
+const minForm = () => `<table class="mins"><tr><th>Minimum count</th><th>Morning A</th><th>Evening B</th><th>Night C</th><td rowspan="2"><button id="minsave">Save minimum</button></td></tr><tr><th>Whole plan</th>${["A","B","C"].map(s => `<td><select class="min" aria-label="${s} minimum">${Array.from({length:31}, (_,n) => `<option ${n === minOf(s) ? "selected" : ""}>${n}</option>`).join("")}</select></td>`).join("")}</tr></table>`;
+const sumCell = (s, n, d) => `<td class="${n < minOf(s) ? "low" : ""}">${n}</td>`;
 const inShift = (c, s) => String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
 const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
 function recount(table) {
@@ -259,7 +283,7 @@ function recount(table) {
     const [s,d] = td.dataset.sum.split("|");
     const n = [...table.querySelectorAll(`input[data-k^="${d}_"]`)].filter(i => inShift(i.value, s)).length;
     td.textContent = n;
-    td.classList.toggle("low", s === "A" && n < 3);
+    td.classList.toggle("low", n < minOf(s));
   });
 }
 const sumBlank = (s, d) => `<td data-sum="${s}|${d}"></td>`;
@@ -268,3 +292,59 @@ $("#me").ontoggle = () => {
   $(".menu").animate([{opacity:0, transform:"scale(.7)"}, {opacity:1, transform:"none"}], {duration:250, easing:"cubic-bezier(.2,1.4,.4,1)"});
   document.querySelectorAll(".menu button").forEach((b,i) => b.animate([{opacity:0, transform:"translateX(24px)"}, {opacity:1, transform:"none"}], {duration:300, delay:i*80, fill:"backwards"}));
 };
+
+// Fit every person and the counts on one screen, a few days at a time
+const PAGER = '<button data-page="-1" aria-label="Earlier days">‹</button><b id="range"></b><button data-page="1" aria-label="Later days">›</button>';
+let first = 0, pageKey;
+const perPage = () => innerWidth >= 600 ? 15 : tab === "Month" && view === "all" ? 5 : 7;
+const countFor = (s, d) => D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length;
+function fit() {
+  const t = document.querySelector("table.fit");
+  document.body?.classList.toggle("fit", !!t);
+  if (!t?.rows?.length) return;
+  const per = perPage(), days = t.rows[0].cells.length - 1, month = day.slice(0,7);
+  if (pageKey !== tab + month) { pageKey = tab + month; first = D.today.startsWith(month) ? Math.floor((+D.today.slice(8) - 1) / per) * per : 0; }
+  const limit = (tab === "Plan" && $("#fix").checked && +$("#cycle").value) || days;
+  first = Math.max(0, Math.min(first, Math.floor((limit - 1) / per) * per));
+  [...t.rows].forEach(tr => [...tr.cells].forEach((c,i) => { if (i) c.hidden = i <= first || i > first + per || i > limit; }));
+  $("#range").textContent = `${first + 1}–${Math.min(first + per, limit)}`;
+  const room = innerHeight - t.getBoundingClientRect().top - scrollY - $("#nav").offsetHeight - 4;
+  const h = Math.max(12, Math.min(30, Math.floor(room / t.rows.length)));
+  t.style.setProperty("--h", h + "px");
+  t.style.setProperty("--f", Math.min(14, h * .68) + "px");
+}
+onresize = () => D && fit();
+
+// Admin edit mode in the Month view
+let edit = false, field = "plan";
+function bindEdit(month) {
+  const changed = () => [...document.querySelectorAll("#grid input")].filter(i => i.value.trim().toUpperCase() !== i.dataset.old);
+  const leave = () => !changed().length || confirm("Discard unsaved changes?");
+  if ($("#edit")) $("#edit").onclick = () => { edit = true; field = view === "att" ? "act" : "plan"; render(); };
+  if ($("#cancel")) $("#cancel").onclick = () => { if (leave()) { edit = false; render(); } };
+  if ($("#field")) $("#field").onchange = e => { if (leave()) { field = e.target.value; render(); } else e.target.value = field; };
+  if ($("#msave")) $("#msave").onclick = () => saveMonth(month, changed());
+}
+
+async function saveMonth(month, boxes) {
+  if (!boxes.length) return alert("Nothing has changed");
+  const toStatus = v => Object.keys(STATUS).find(s => STATUS[s] === v) || "";
+  const items = [];
+  for (const b of boxes) {
+    const k = b.dataset.k, d = k.slice(0,10), id = k.slice(11), c = b.value.trim().toUpperCase();
+    const ok = !c || (field === "ot" ? ["A","B","C"].includes(c) : field === "act" ? toStatus(c) :
+      D.shifts.some(s => s.code === c) || (/^([ABCG]\+[ABC]|N\/[ABC])$/.test(c) && parts(c).s !== parts(c).o));
+    if (!ok) { b.focus(); return alert(`"${c}" is not a valid code here`); }
+    if (field === "plan") { items.push([d, id, c]); continue; }
+    const status = field === "act" ? toStatus(c) : D.att[k]?.status || "";
+    if (field === "ot" && c && !status) { b.focus(); return alert("Enter the actual shift before overtime"); }
+    const keep = status && !["Leave","SL"].includes(status) && D.att[k]?.ot !== status ? D.att[k]?.ot || "" : "";
+    items.push([d, id, status, field === "ot" ? c : keep]);
+  }
+  try {
+    await api(field === "plan" ? "plan" : "att", {items});
+    edit = false;
+    await load(month);
+    $("#msg").textContent = "Done";
+  } catch (e) { fail(e); }
+}

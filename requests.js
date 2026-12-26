@@ -2,7 +2,7 @@ const mine = r => (r.status === "Waiting for colleague" && r.with === D.me.id) |
 const nameOf = id => esc(D.team.find(t => t.id === id)?.name || id);
 
 function requestsView() {
-  return `<form id="leave" class="card leave"><h3>🌴 Inform leave</h3><p>No approval needed. The admin gets an email.</p><label>From<input type="date" name="date" min="${D.today}" required></label>
+  return `<form id="leave" class="card leave"><h3>🌴 Inform leave</h3><p>No approval needed. The admin sees it in Approvals.</p><label>From<input type="date" name="date" min="${D.today}" required></label>
   <label>To<input type="date" name="to" min="${D.today}" required></label><label>Note<input name="note"></label><button class="main">Inform admin</button></form>
   <form id="swap" class="card swap"><h3>🔁 Swap a shift</h3><label>Date<input type="date" name="date" min="${D.today}" required></label>
   <label>With<select name="other">${D.team.filter(t => t.id !== D.me.id).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select></label>
