@@ -20,6 +20,7 @@ async function load(month, quiet) {
     day = month && !D.today.startsWith(month) ? month + "-01" : D.today;
     $("#login").hidden = true; $("#nav").hidden = $("#out").hidden = $("#refresh").hidden = false;
     $("#me").hidden = false; $("#name").textContent = D.me.name;
+    showNotes();
     render();
     if (!month && !D.att[D.today + "_" + D.me.id] && D.plan[D.today + "_" + D.me.id] !== "L") openMark(D.me.id, D.today);
   } catch (e) {
@@ -44,7 +45,7 @@ function openMark(id, date) {
   $("#who").textContent = `${D.team.find(t => t.id === id).name}, ${date}`;
   $("#mark h3").textContent = date === D.today ? "Which shift today?" : "Which shift on this day?";
   $("#plan").textContent = s ? `Planned: ${s.name} ${s.start ? s.start + " to " + s.end : ""}${parts(code).o ? ", OT " + parts(code).o : ""}` : "No shift planned";
-  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : ({N:"Off",L:"Leave"}[code] || parts(code).s) === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
+  $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : ({N:"Off",L:"Leave",T:"Training"}[code] || parts(code).s) === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
   const otList = () => {
     const sel = $("[name=st]:checked")?.value, keep = $("[name=ot]:checked")?.value ?? (a ? a.ot : parts(code).o);
     const list = ["", ...(["Leave","SL"].includes(sel) ? [] : ["A","B","C"].filter(x => x !== sel))];
@@ -276,15 +277,16 @@ const MIN = {A:3, B:2, C:2};
 // Admin's minimum for that day, else the default above
 const minOf = s => { const v = D.mins?.ALL?.["ABC".indexOf(s)]; return v ? +v : MIN[s]; };
 const minForm = () => `<table class="mins"><tr><th>Minimum count</th><th>Morning A</th><th>Evening B</th><th>Night C</th><td rowspan="2"><button id="minsave">Save minimum</button></td></tr><tr><th>Whole plan</th>${["A","B","C"].map(s => `<td><input class="min" inputmode="numeric" maxlength="2" value="${minOf(s)}" aria-label="${s} minimum" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>`).join("")}</tr></table>`;
-const sumCell = (s, n, d) => `<td class="${n < minOf(s) ? "low" : ""}">${n}</td>`;
+const sumCell = (s, n, d) => `<td class="${n < minOf(s) ? "low" : n > minOf(s) ? "high" : ""}">${n}</td>`;
 const inShift = (c, s) => String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
 const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
 function recount(table) {
   table.querySelectorAll("[data-sum]").forEach(td => {
     const [s,d] = td.dataset.sum.split("|");
-    const n = [...table.querySelectorAll(`input[data-k^="${d}_"]`)].filter(i => inShift(i.value, s)).length;
+    const n = [...table.querySelectorAll(`[data-k^="${d}_"]`)].filter(i => inShift(i.value, s)).length;
     td.textContent = n;
     td.classList.toggle("low", n < minOf(s));
+    td.classList.toggle("high", n > minOf(s));
   });
 }
 const sumBlank = (s, d) => `<td data-sum="${s}|${d}"></td>`;
@@ -296,7 +298,6 @@ $("#me").ontoggle = () => {
 
 // Every person and the counts fit the screen height; days scroll sideways
 let pageKey, lastLeft = 0;
-const perPage = () => innerWidth >= 600 ? 15 : 7;
 const countFor = (s, d) => D.team.filter(t => { const k = d + "_" + t.id; return inShift(view === "att" ? dayCell(k,1) + "+" + dayCell(k,2) : dayCell(k,0), s); }).length;
 function fit() {
   const t = document.querySelector("table.fit");
@@ -310,7 +311,7 @@ function fit() {
   const days = t.rows[0].cells.length - 1, month = day.slice(0,7);
   const limit = (tab === "Plan" && $("#fix").checked && +$("#cycle").value) || days;
   [...t.rows].forEach(tr => [...tr.cells].forEach((c,i) => c.hidden = i > limit));
-  const name = innerWidth >= 600 ? 150 : 76, col = Math.max(34, (box.clientWidth - name) / perPage());
+  const name = innerWidth >= 600 ? 150 : 76, col = innerWidth >= 600 ? 46 : 40; // fixed width: wider screens show more days
   t.style.width = name + col * Math.min(days, limit) + "px";
   box.style.scrollPaddingLeft = name + "px";
   const room = innerHeight - t.getBoundingClientRect().top - scrollY - $("#nav").offsetHeight - 20;
@@ -318,6 +319,7 @@ function fit() {
   t.style.setProperty("--h", h + "px");
   t.style.setProperty("--f", Math.min(14, h * .68) + "px");
   if (pageKey !== tab + month) { pageKey = tab + month; lastLeft = D.today.startsWith(month) ? (+D.today.slice(8) - 1) * col : 0; }
+  if (D.today.startsWith(month)) [...t.rows].forEach(tr => tr.cells[+D.today.slice(8)]?.classList.add("today"));
   box.scrollLeft = lastLeft;
   box.onscroll = () => lastLeft = box.scrollLeft;
 }
@@ -358,3 +360,19 @@ async function saveMonth(month, boxes) {
     $("#msg").textContent = "Done";
   } catch (e) { fail(e); }
 }
+
+// Notification bell
+function showNotes() {
+  const list = D.notes || [];
+  $("#bell").hidden = false;
+  $("#count").textContent = list.length || "";
+  $("#notes").innerHTML = list.map(n => `<p>${esc(n)}</p>`).join("") || "<p>No new notifications</p>";
+}
+$("#bell").onclick = () => {
+  $("#notes").hidden = !$("#notes").hidden;
+  if ($("#notes").hidden || !$("#count").textContent) return;
+  $("#count").textContent = "";
+  D.notes = [];
+  api("seen", {}, true).catch(fail);
+};
+document.addEventListener?.("click", e => { if (!e.target.closest?.("#bell, #notes")) $("#notes").hidden = true; });

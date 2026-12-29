@@ -119,3 +119,25 @@ table.fit .chip{display:inline-block;min-width:0;padding:0 3px;line-height:inher
 .mins{margin:0 0 4px;background:var(--card);font-size:.8rem}.mins th,.mins td{padding:2px 6px;border:1px solid var(--line)}.mins th:first-child{position:static}.mins :is(select,button){min-height:30px!important;padding:2px 8px}
 .hscroll{overflow-x:auto;max-width:100%}table.fit th:first-child{position:sticky;left:0;z-index:2;background:var(--card)}
 .mins input{width:56px;min-height:30px!important;padding:2px 4px;text-align:center}
+
+/* Month and Plan: side margins, card look */
+body.fit main{max-width:1280px;margin:auto;padding:6px 28px}
+.hscroll{width:fit-content;max-width:100%;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px #0f4c5c26;scrollbar-width:thin;scrollbar-color:#2a9d8f transparent;animation:rise .35s ease}
+table.fit th,table.fit td{border-color:#e4ecee}
+table.fit tr:first-child>*{background:#0f4c5c;color:#fff}
+table.fit tr:nth-child(even)>*{background:#f4f8f9}
+table.fit tr:hover>td{background:#e0f2f1}
+table.fit th:first-child{padding-left:8px;box-shadow:2px 0 4px #0f4c5c1f}
+table.fit .chip{border-radius:20px;padding:0 7px}
+table.fit .today{box-shadow:inset 2px 0 #f4a261,inset -2px 0 #f4a261}
+table.fit tr:first-child>.today{background:#f4a261;color:#172a32}
+table.fit tfoot tr>*{background:#e8f1f2;font-weight:700}
+table.fit td.high,.cover td.high{background:#2e8b57;color:#fff}
+table.fit td.low,.cover td.low{background:#d1342b;color:#fff}
+@media(max-width:600px){body.fit main{padding:4px 12px}}
+
+.top{position:relative}#bell{position:relative;width:38px;height:38px;min-height:38px!important;padding:0;border-radius:50%}
+#count{position:absolute;top:-4px;right:-4px;min-width:18px;border-radius:10px;background:#d1342b;font-size:.72rem;line-height:18px}#count:empty{display:none}
+#notes{position:absolute;right:0;top:100%;width:min(300px,85vw);max-height:60vh;overflow:auto;background:#fff;color:var(--ink);border-radius:12px;box-shadow:0 10px 30px #0006;z-index:40;animation:rise .25s ease}
+#notes p{margin:0;padding:10px 12px;border-bottom:1px solid var(--line);font-size:.85rem}
+.cover select{min-height:32px!important;padding:2px;font-size:.8rem}.cover td small{display:block}
