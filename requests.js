@@ -2,8 +2,8 @@ const mine = r => (r.status === "Waiting for colleague" && r.with === D.me.id) |
 const nameOf = id => esc(D.team.find(t => t.id === id)?.name || id);
 
 function requestsView() {
-  return `<form id="leave" class="card leave"><h3>🌴 Inform leave or training</h3><p>No approval needed. The admin sees it in Approvals.</p><label>Type<select name="kind"><option>Leave</option><option>Training</option></select></label><label>From<input type="date" name="date" min="${D.today}" required></label>
-  <label>To<input type="date" name="to" min="${D.today}" required></label><label>Note<input name="note"></label><button class="main">Inform admin</button></form>
+  return `<form id="leave" class="card leave"><h3>🌴 Inform leave or training</h3><p>No approval needed. The planner sees it in Approvals.</p><label>Type<select name="kind"><option>Leave</option><option>Training</option></select></label><label>From<input type="date" name="date" min="${D.today}" required></label>
+  <label>To<input type="date" name="to" min="${D.today}" required></label><label>Note<input name="note"></label><button class="main">Inform the Planner</button></form>
   <form id="swap" class="card swap"><h3>🔁 Swap a shift</h3><label>Date<input type="date" name="date" min="${D.today}" required></label>
   <label>With<select name="other">${D.team.filter(t => t.id !== D.me.id).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select></label>
   <label>Note<input name="note"></label><button class="main">Send to colleague</button></form>` +
@@ -15,6 +15,10 @@ function approvalsView() {
   return `<h3>Active requests</h3>` +
   (D.requests.map((r,i) => { if (r.status === "Informed") return coverCard(r);
     const swap = r.type === "swap";
+    if (swap) return `<div class="row item swap"><div><span class="tag">🔁 Shift swap</span> <b>${esc(r.date)}</b>
+    <p>${nameOf(r.from)}'s actual shift: ${chip(r.mine)}</p><p>Asking to swap with ${nameOf(r.with)}'s shift: ${chip(r.theirs)}</p>
+    <p>After approval: ${nameOf(r.from)} works ${chip(r.theirs)}, ${nameOf(r.with)} works ${chip(r.mine)}</p><small>${esc(r.note)}</small><small class="status">${esc(r.status)}</small></div>
+    ${mine(r) && r.status.startsWith("Waiting") ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`;
     return `<div class="row item ${swap ? "swap" : "leave"}" style="animation-delay:${Math.min(i,10)*60}ms"><div><span class="tag">${swap ? "🔁 Shift swap" : "🌴 Leave"}</span>
     <b>${swap ? `${nameOf(r.from)} with ${nameOf(r.with)}` : nameOf(r.from)}</b><small>${esc(r.date)}${swap ? "" : " to " + esc(r.to)} ${esc(r.note)}</small><small class="status">${esc(r.status)}</small></div>
     ${mine(r) && r.status.startsWith("Waiting") ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`; }).join("") || "<p>No active requests.</p>");

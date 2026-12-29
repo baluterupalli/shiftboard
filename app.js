@@ -61,7 +61,7 @@ function openMark(id, date) {
 
 function render() {
   const tabs = ["Today","Month","Report"].concat("Requests", "Approvals", D.me.admin ? "Plan" : []);
-  $("#nav").innerHTML = tabs.map(t => `<button class="${t === tab ? "on" : ""} ${t === "Approvals" && D.requests.some(mine) ? "dot" : ""}">${t}</button>`).join("");
+  $("#nav").innerHTML = tabs.map(t => `<button data-t="${t}" class="${t === tab ? "on" : ""} ${t === "Approvals" && D.requests.some(mine) ? "dot" : ""}">${{Today:"Attendance", Month:"Monthly Report", Report:"Overall Report", Plan:"Shift Plan"}[t] || t}</button>`).join("");
   const month = day.slice(0,7), [y,m] = month.split("-");
   const days = Array.from({length:new Date(y,m,0).getDate()}, (_,i) => `${month}-${String(i+1).padStart(2,"0")}`);
   const pick = `<input type="month" id="month" value="${month}">`;
@@ -119,7 +119,7 @@ function render() {
     }[view];
     const rows = [["Name","",...days.map(d => +d.slice(8))]];
     D.team.forEach(t => lines.forEach(([label,get]) => rows.push([t.name, label, ...days.map(d => get(d + "_" + t.id))])));
-    ["A","B","C"].forEach(s => rows.push([s + " count", "", ...days.map(d => view === "att" && d > D.today ? "" : countFor(s,d))]));
+    ["A","B","C","OT"].forEach(s => rows.push([s + " count", "", ...days.map(d => view === "att" && d > D.today ? "" : countFor(s,d))]));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), VIEWS[view]);
     XLSX.writeFile(wb, `${VIEWS[view].toLowerCase().replaceAll(" ","-")}-${month}.xlsx`);
@@ -182,7 +182,7 @@ $("#login").onsubmit = e => { e.preventDefault(); auth = {id:$("#uid").value.tri
 $("#out").onclick = () => { localStorage.removeItem("sb"); location.reload(); };
 $("#refresh").onclick = () => load(day.slice(0,7) === D.today.slice(0,7) ? undefined : day.slice(0,7));
 $("#close").onclick = () => $("#dlg").close();
-$("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { edit = false; tab = e.target.textContent; render(); } };
+$("#nav").onclick = e => { if (e.target.tagName === "BUTTON") { edit = false; tab = e.target.dataset.t; render(); } };
 $("#view").onclick = e => {
   const id = e.target.closest(".row")?.dataset.id; if (id && day <= D.today && (D.me.admin || day === D.today)) openMark(id, day); };
 $("#mark").onsubmit = async e => {
@@ -276,10 +276,10 @@ document.onclick = e => { if (!e.target.closest?.("#me")) $("#me").open = false;
 const MIN = {A:3, B:2, C:2};
 // Admin's minimum for that day, else the default above
 const minOf = s => { const v = D.mins?.ALL?.["ABC".indexOf(s)]; return v ? +v : MIN[s]; };
-const minForm = () => `<table class="mins"><tr><th>Minimum count</th><th>Morning A</th><th>Evening B</th><th>Night C</th><td rowspan="2"><button id="minsave">Save minimum</button></td></tr><tr><th>Whole plan</th>${["A","B","C"].map(s => `<td><input class="min" inputmode="numeric" maxlength="2" value="${minOf(s)}" aria-label="${s} minimum" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></td>`).join("")}</tr></table>`;
+const minForm = () => `<div class="mins"><b>Minimum count</b>${[["A","Morning A"],["B","Evening B"],["C","Night C"]].map(([s,l]) => `<label>${l}<input class="min" inputmode="numeric" maxlength="2" value="${minOf(s)}" oninput="this.value=this.value.replace(/[^0-9]/g,'')"></label>`).join("")}<button id="minsave">Save minimum</button></div>`;
 const sumCell = (s, n, d) => `<td class="${n < minOf(s) ? "low" : n > minOf(s) ? "high" : ""}">${n}</td>`;
-const inShift = (c, s) => String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
-const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
+const inShift = (c, s) => s === "OT" ? /[+\/]\s*[ABC]/i.test(c) : String(c).trim().toUpperCase().split(/[+\/]/).includes(s);
+const sumRows = (days, label, cell) => "<tfoot>" + ["A","B","C","OT"].map(s => `<tr><th>${s} count</th>${label}${days.map(d => cell(s,d)).join("")}</tr>`).join("") + "</tfoot>";
 function recount(table) {
   table.querySelectorAll("[data-sum]").forEach(td => {
     const [s,d] = td.dataset.sum.split("|");
