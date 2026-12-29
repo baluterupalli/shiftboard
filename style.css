@@ -149,3 +149,4 @@ table.fit td.low,.cover td.low{background:#d1342b;color:#fff}
 .item p{margin:4px 0}
 nav button{line-height:1.15}
 @media(max-width:600px){.mins{display:grid;grid-template-columns:repeat(3,1fr);width:100%}.mins b,.mins button{grid-column:1/-1}.mins input{width:100%}nav button{font-size:.66rem;padding:8px 2px}}
+#newuser,.shut{width:100%}#set{padding:16px}#set section{border-top:1px solid var(--line);padding:8px 0}#set select,#set input[type=password]{width:100%;margin:4px 0}#set input[type=checkbox]{width:auto;display:inline}

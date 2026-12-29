@@ -1,5 +1,5 @@
 const mine = r => (r.status === "Waiting for colleague" && r.with === D.me.id) || (["Waiting for admin","Informed"].includes(r.status) && D.me.admin);
-const nameOf = id => esc(D.team.find(t => t.id === id)?.name || id);
+const nameOf = id => esc(D.all.find(t => t.id === id)?.name || id);
 
 function requestsView() {
   return `<form id="leave" class="card leave"><h3>🌴 Inform leave or training</h3><p>No approval needed. The planner sees it in Approvals.</p><label>Type<select name="kind"><option>Leave</option><option>Training</option></select></label><label>From<input type="date" name="date" min="${D.today}" required></label>
@@ -12,8 +12,8 @@ function requestsView() {
 
 function approvalsView() {
   const btn = (r, a, label) => `<button data-key="${esc(r.key)}" data-answer="${a}">${label}</button>`;
-  return `<h3>Active requests</h3>` +
-  (D.requests.map((r,i) => { if (r.status === "Informed") return coverCard(r);
+  return `<h3>Active requests</h3>` + signupCards() + coverGroups() +
+  (D.requests.filter(x => x.status !== "Informed").map((r,i) => {
     const swap = r.type === "swap";
     if (swap) return `<div class="row item swap"><div><span class="tag">🔁 Shift swap</span> <b>${esc(r.date)}</b>
     <p>${nameOf(r.from)}'s actual shift: ${chip(r.mine)}</p><p>Asking to swap with ${nameOf(r.with)}'s shift: ${chip(r.theirs)}</p>
@@ -21,7 +21,7 @@ function approvalsView() {
     ${mine(r) && r.status.startsWith("Waiting") ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`;
     return `<div class="row item ${swap ? "swap" : "leave"}" style="animation-delay:${Math.min(i,10)*60}ms"><div><span class="tag">${swap ? "🔁 Shift swap" : "🌴 Leave"}</span>
     <b>${swap ? `${nameOf(r.from)} with ${nameOf(r.with)}` : nameOf(r.from)}</b><small>${esc(r.date)}${swap ? "" : " to " + esc(r.to)} ${esc(r.note)}</small><small class="status">${esc(r.status)}</small></div>
-    ${mine(r) && r.status.startsWith("Waiting") ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`; }).join("") || "<p>No active requests.</p>");
+    ${mine(r) && r.status.startsWith("Waiting") ? btn(r,"yes",r.status === "Waiting for admin" ? "Approve" : "Accept") + btn(r,"no","Decline") : ""}${r.from === D.me.id && r.status.startsWith("Waiting") ? btn(r,"cancel","Cancel") : ""}</div>`; }).join("") || (D.requests.length || D.signups?.length ? "" : "<p>No active requests.</p>"));
 }
 
 async function send(action, data) {
@@ -43,19 +43,40 @@ function bindRequests() {
       const items = [...card.querySelectorAll("[data-k]")].map(i => [i, i.value.trim().toUpperCase()]).filter(([i,c]) => c !== i.dataset.old)
         .map(([i,c]) => [i.dataset.k.slice(0,10), i.dataset.k.slice(11), c]);
       if (confirm(items.length ? `Save ${items.length} shift change(s)?` : "Close this leave without changing any shift?"))
-        send("cover", {key: e.target.dataset.cover, items});
+        send("cover", {keys: e.target.dataset.cover.split(","), items});
     };
   });
+  document.querySelectorAll("[data-signup]").forEach(b => b.onclick = () => { b.disabled = true; send("signup", {member: b.dataset.signup, approve: !!b.dataset.ok}); });
   document.querySelectorAll("[data-answer]").forEach(b => b.onclick = () => { b.disabled = true; send("respond", {...b.dataset}); });
 }
 
-function coverCard(r) {
-  const code = r.type === "training" ? "T" : "L", word = code === "T" ? "Training" : "Leave";
-  const choose = (d,i) => `<td><small>${esc(r.was[i] || "–")}</small><select data-k="${esc(d+"_"+r.from)}" data-old="${esc(r.grid[d+"_"+r.from])}" aria-label="${word} on ${esc(d)}"><option value="${code}">✓ ${word}</option><option value="${esc(r.was[i])}">✗ Not given</option></select></td>`;
-  return `<div class="cover leave"><span class="tag">${word} cover</span> <b>${nameOf(r.from)}</b> <small>${esc(r.date)} to ${esc(r.to)} ${esc(r.note)}</small>
-  <p>Mark each day as confirmed or not given, adjust the others, then save.</p>
-  <div class="scroll"><table><tr><th>Name</th>${r.days.map(d => `<th>${esc(d.slice(5))}</th>`).join("")}</tr>
-  <tr><th>${nameOf(r.from)}</th>${r.days.map(choose).join("")}</tr>` +
-  D.team.filter(t => t.id !== r.from).map(t => `<tr><th>${esc(t.name)}</th>${r.days.map(d => `<td><input maxlength="3" data-k="${esc(d+"_"+t.id)}" data-old="${esc(r.grid[d+"_"+t.id])}" value="${esc(r.grid[d+"_"+t.id])}" aria-label="${esc(t.name+" "+d)}"></td>`).join("")}</tr>`).join("") +
-  sumRows(r.days, "", sumBlank) + `</table></div><button class="main" data-cover="${esc(r.key)}">Save cover plan</button></div>`;
+function signupCards() {
+  return (D.signups || []).map(w => `<div class="row item pin"><div><span class="tag">👤 New user</span> <b>${esc(w.name)}</b><small>Employee number ${esc(w.id)}</small></div>
+  <button data-signup="${esc(w.id)}" data-ok="1">Approve</button><button data-signup="${esc(w.id)}">Reject</button></div>`).join("");
+}
+// Leave and training with overlapping dates share one card
+function coverGroups() {
+  const groups = [];
+  D.requests.filter(r => r.status === "Informed").sort((x,y) => x.date.localeCompare(y.date)).forEach(r => {
+    const g = groups.at(-1);
+    if (g && r.date <= g.to) { g.list.push(r); if (r.to > g.to) g.to = r.to; } else groups.push({to:r.to, list:[r]});
+  });
+  return groups.map(g => coverCard(g.list)).join("");
+}
+function coverCard(list) {
+  const days = [...new Set(list.flatMap(r => r.days))].sort(), grid = Object.assign({}, ...list.map(r => r.grid));
+  const away = [...new Set(list.map(r => r.from))];
+  const input = (d, id, name) => `<td><input maxlength="5" data-k="${esc(d+"_"+id)}" data-old="${esc(grid[d+"_"+id])}" value="${esc(grid[d+"_"+id])}" aria-label="${esc(name+" "+d)}"></td>`;
+  const cell = (d, id) => {
+    const r = list.find(x => x.from === id && d >= x.date && d <= x.to);
+    if (!r) return input(d, id, nameOf(id));
+    const code = r.type === "training" ? "T" : "L", was = r.was[r.days.indexOf(d)] || "";
+    return `<td><small>${esc(was || "–")}</small><select data-k="${esc(d+"_"+id)}" data-old="${esc(grid[d+"_"+id])}" aria-label="${esc(d)}"><option value="${code}">✓ ${code === "T" ? "Training" : "Leave"}</option><option value="${esc(was)}">✗ Not given</option></select></td>`;
+  };
+  return `<div class="cover leave"><span class="tag">Cover: ${list.length} request(s)</span>
+  ${list.map(r => `<p><b>${nameOf(r.from)}</b> ${esc(r.type)} ${esc(r.date)} to ${esc(r.to)} ${esc(r.note)}</p>`).join("")}
+  <div class="scroll"><table><tr><th>Name</th>${days.map(d => `<th>${esc(d.slice(5))}</th>`).join("")}</tr>` +
+  away.map(id => `<tr><th>${nameOf(id)} (away)</th>${days.map(d => cell(d, id)).join("")}</tr>`).join("") +
+  D.team.filter(t => !away.includes(t.id)).map(t => `<tr><th>${esc(t.name)}</th>${days.map(d => input(d, t.id, t.name)).join("")}</tr>`).join("") +
+  sumRows(days, "", sumBlank) + `</table></div><button class="main" data-cover="${esc(list.map(r => r.key).join())}">Save cover plan</button></div>`;
 }

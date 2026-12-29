@@ -7,7 +7,7 @@ try { auth = JSON.parse(localStorage.getItem("sb")); } catch {}
 async function api(action, extra = {}, quiet) {
   if (!API_URL) throw Error("Setup needed: add your web app URL in config.js");
   if (!quiet) $("#msg").textContent = action === "data" ? "Loading…" : "Updating…";
-  const r = await (await fetch(API_URL, {method:"POST", body:JSON.stringify({action, uid:auth.id, pin:auth.pin, ...extra})})).json();
+  const r = await (await fetch(API_URL, {method:"POST", body:JSON.stringify({action, uid:auth?.id, pin:auth?.pin, ...extra})})).json();
   if (r.error) throw Error(r.error);
   if (!quiet) $("#msg").textContent = "";
   return r;
@@ -20,9 +20,12 @@ async function load(month, quiet) {
     day = month && !D.today.startsWith(month) ? month + "-01" : D.today;
     $("#login").hidden = true; $("#nav").hidden = $("#out").hidden = $("#refresh").hidden = false;
     $("#me").hidden = false; $("#name").textContent = D.me.name;
+    D.all = D.team;
+    if (D.settings && !D.settings.includeAdmin) D.team = D.team.filter(t => !t.admin);
+    $("#setbtn").hidden = !D.me.admin;
     showNotes();
     render();
-    if (!month && !D.att[D.today + "_" + D.me.id] && D.plan[D.today + "_" + D.me.id] !== "L") openMark(D.me.id, D.today);
+    if (!month && !D.att[D.today + "_" + D.me.id] && D.plan[D.today + "_" + D.me.id] !== "L" && D.team.some(t => t.id === D.me.id)) openMark(D.me.id, D.today);
   } catch (e) {
     if (!quiet) fail(e);
     if (!D) $("#login").hidden = false;
@@ -42,7 +45,7 @@ const chip = c => `<span class="chip ${esc(parts(c).s)}">${esc(c || "–")}</spa
 function openMark(id, date) {
   target = {id, date};
   const code = D.plan[date + "_" + id], s = shift(code), a = D.att[date + "_" + id];
-  $("#who").textContent = `${D.team.find(t => t.id === id).name}, ${date}`;
+  $("#who").textContent = `${D.all.find(t => t.id === id).name}, ${date}`;
   $("#mark h3").textContent = date === D.today ? "Which shift today?" : "Which shift on this day?";
   $("#plan").textContent = s ? `Planned: ${s.name} ${s.start ? s.start + " to " + s.end : ""}${parts(code).o ? ", OT " + parts(code).o : ""}` : "No shift planned";
   $("#opts").innerHTML = Object.keys(STATUS).map(k => `<label><input type="radio" name="st" value="${k}" required ${(a ? a.status === k : ({N:"Off",L:"Leave",T:"Training"}[code] || parts(code).s) === k) ? "checked" : ""}><span>${k}</span></label>`).join("");
@@ -61,7 +64,7 @@ function openMark(id, date) {
 
 function render() {
   const tabs = ["Today","Month","Report"].concat("Requests", "Approvals", D.me.admin ? "Plan" : []);
-  $("#nav").innerHTML = tabs.map(t => `<button data-t="${t}" class="${t === tab ? "on" : ""} ${t === "Approvals" && D.requests.some(mine) ? "dot" : ""}">${{Today:"Attendance", Month:"Monthly Report", Report:"Overall Report", Plan:"Shift Plan"}[t] || t}</button>`).join("");
+  $("#nav").innerHTML = tabs.map(t => `<button data-t="${t}" class="${t === tab ? "on" : ""} ${t === "Approvals" && (D.requests.some(mine) || D.signups?.length) ? "dot" : ""}">${{Today:"Attendance", Month:"Monthly Report", Report:"Overall Report", Plan:"Shift Plan"}[t] || t}</button>`).join("");
   const month = day.slice(0,7), [y,m] = month.split("-");
   const days = Array.from({length:new Date(y,m,0).getDate()}, (_,i) => `${month}-${String(i+1).padStart(2,"0")}`);
   const pick = `<input type="month" id="month" value="${month}">`;
@@ -76,7 +79,7 @@ function render() {
     <div class="stats"><span><b>${list.filter(p => p.a && !["Leave","SL","Off"].includes(p.a.status)).length}</b>attending</span>
     <span><b>${list.filter(p => ["Leave","SL"].includes(p.a?.status)).length}</b>on leave</span>
     <span><b>${pending.length}</b>not marked</span></div>` +
-    list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small>${p.a?.by && p.a.by !== p.id ? `<small>Marked by ${esc(D.team.find(t => t.id === p.a.by)?.name || p.a.by)}</small>` : ""}</div>
+    list.map(p => `<div class="row" data-id="${esc(p.id)}">${chip(p.c)}<div>${esc(p.name)}<small>${esc(p.a?.note)}</small>${p.a?.by && p.a.by !== p.id ? `<small>Marked by ${esc(D.all.find(t => t.id === p.a.by)?.name || p.a.by)}</small>` : ""}</div>
     <span class="${p.a ? "ok" : ""}">${p.a ? esc(/^[ABCG]$/.test(p.a.status) ? "Shift " + p.a.status : p.a.status) + (p.a.ot ? esc(", OT " + p.a.ot) : "") : pending.includes(p) ? "Not marked" : p.c === "L" ? "Leave" : "Off"}</span></div>`).join("");
   } else if (tab === "Month") {
     const cell = k => {
